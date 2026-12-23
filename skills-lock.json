@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "advising-pydantic-ai-repos": {
+      "commit": "4de843281f5c2799548c39162b248141db03d39d",
+      "computedHash": "5bbeb0f32815ad332506de3188e80b850239953b6809daf32ff4585f86da1f64",
+      "skillPath": "skills/advising-pydantic-ai-repos/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    },
+    "building-pydantic-ai-agents": {
+      "commit": "4de843281f5c2799548c39162b248141db03d39d",
+      "computedHash": "a02bdfd4ae0e5ec366b7cd38be3edea1860e83a546d90c149204e7e4a8e0eef3",
+      "skillPath": "skills/building-pydantic-ai-agents/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    },
+    "logfire-instrumentation": {
+      "commit": "4de843281f5c2799548c39162b248141db03d39d",
+      "computedHash": "1307ffd2248cfc331f30f9d7a27c0abe0537dbe53c3cf7e13edab2ca0727a38c",
+      "skillPath": "skills/logfire-instrumentation/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    },
+    "pydantic": {
+      "commit": "4de843281f5c2799548c39162b248141db03d39d",
+      "computedHash": "434540e43897b5ad8db567d7a77bd71ec0522e10134aaa23941050ca7ff7e1e7",
+      "skillPath": "skills/pydantic/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    },
+    "pydantic-ai-harness": {
+      "commit": "4de843281f5c2799548c39162b248141db03d39d",
+      "computedHash": "2a105362a400d935216e3a268dbf5d7b7326c75215d0dc824967bf140fb61f4c",
+      "skillPath": "skills/pydantic-ai-harness/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
