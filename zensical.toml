@@ -1,0 +1,6 @@
+# https://zensical.org/docs/
+[project]
+site_name = "ontofora-factory"
+site_description = "Lets agents take work from an issue to a pull request, within bounds a person sets"
+docs_dir = "docs/site" # The rest of docs/ is for who works on it.
+site_dir = "dist/site"
