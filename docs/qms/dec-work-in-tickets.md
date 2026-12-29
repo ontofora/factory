@@ -1,13 +1,13 @@
 ---
 status: draft
-because: [need-thread-held, req-overview]
+because: [need-thread-held, req-overview, risk-part-gives-way]
 ---
 
 # Work lives in tickets, agreements in documents
 
 We keep each piece of work in a ticket, and what stays true of the product after it in `docs/qms/`, because a ticket is finished one day and an agreement has to outlive it.
 
-Where tickets are kept is behind one interface, with two adapters from the start: GitHub issues, and Markdown files on the machine itself.
+Where tickets are kept is behind one interface that names no tracker. We start with GitHub issues, then add Markdown files on the host itself, and both pass the same tests.
 
 ## Alternatives
 

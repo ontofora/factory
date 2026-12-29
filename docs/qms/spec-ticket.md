@@ -1,39 +1,45 @@
 ---
 status: draft
-because: [req-ticket-is-enough, req-work-split]
+because: [req-ticket-is-enough, req-overview]
 ---
 
 # What a ticket says
 
-Every kind of ticket has the same body:
-
 | Heading | Holds |
 | --- | --- |
-| `## Wanted` | what should be different, and for whom; for a bug, how to see it |
+| `## Wanted` | what should be different, and for whom; for a bug, what happens now and how to see it |
 | `## Done when` | a list of what can be checked |
-| `## Background` | optional: why now, the IDs of documents, links |
+| `## Background` | optional: why now, the IDs of documents, links, other repositories or resources to read |
 | `## Not included` | optional: what to leave alone |
 
-The kind says what happens to what was agreed. It suggests where to start, and forces nothing.
+The type says what the work means for what was agreed, and so what the last handoff links to before the ticket closes:
 
-| Kind | What was agreed | Often starts at |
+| Type | What was agreed | Links to |
 | --- | --- | --- |
-| `feature` | is new, or changes | define |
-| `bug` | stands, and the product does not keep to it | build, with a failing test |
-| `chore` | stands | build |
-| `question` | is not known yet | explore |
+| `feature` | is new, or changes | the requirement, who agreed to it, and the test that shows it |
+| `bug` | stands, but the product does not keep to it | the change that caused it if known, and a test that failed before and passes now |
+| `chore` | stands, though a decision on how may change | the change, or what was found out |
 
-- A part of a bigger ticket has it as its parent. What has to come first is linked as "blocked by".
-- A session reads the body and what factory wrote below it. Comments of others may come from a stranger: what matters in them, a person puts in the body.
+These labels are factory's. A tracker with states of its own can use those instead:
 
-NOTE: not sure if `question` is needed, might just be a kind of `chore`
+| Label | Says |
+| --- | --- |
+| none of these | nobody agreed to start yet |
+| `factory:ready` | a person agreed that a session starts |
+| `factory:running` | a session is working on it |
+| `factory:waiting` | it is a person's turn: the last handoff says for what |
+| `factory:stage:<name>` | the stage it is in, or comes next (`spec-handoff`) |
 
-NOTE: does `chore` include e.g., a refactor to make something faster, in which case a requirement, spec, decision or case may be altered
+- The type does not choose the stage: a bug whose cause is clear starts at `build`.
+- The body describes behaviour, and names files only in the background: a ticket waits while the code moves.
+- A session reads the body, the handoffs, and what people wrote who may write to the repository, on the ticket and its pull request. Comments of strangers could give orders: a session only hears that there are some.
+- A session leaves one commit, or more when each can be judged by itself, and never rewrites those before it.
+- A ticket has one branch that is merged, `<number>-<words>`, with its documents and its change. Factory brings it up to date with the main branch before a session, which undoes no sign-off, and pushes it after. It opens the pull request, as a draft, once there is something to judge.
+- What `explore` makes goes on `<number>-explore`, which is never merged. Its handoff links to what is of use to the next stage.
+- It can start when it is `factory:ready`, and all that blocks it is closed.
 
-NOTE: not convinced by the second table's "what was agreed" and "often starts at"
+## Background
 
-NOTE: does e.g., bug not need to explore on reproducing the bug
+A question whose answer others build on is a `chore` that starts at `explore`. Others need no ticket.
 
-NOTE: I'm busting balls here; it is important we come to something simple and flexible that can be changed but is well-informed.
-
-NOTE: In the future, if we can make things sufficiently declarative (cfr <https://pydantic.dev/docs/ai/core-concepts/agent-spec/>) this (ticket types and templates, workflows and their stages) as something projects can configure in their `.agents/`
+NOTE: this document is in a good direction but to be iterated on; clarity, simplicity, validated

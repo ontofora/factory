@@ -1,12 +1,14 @@
 ---
 status: active
-because: need-thread-held
+because: [need-thread-held, need-any-agent]
 ---
 
 # A ticket is enough to go on
 
-A session shall be able to start from its ticket, what the ticket refers to and the repository, without any earlier conversation.
+Factory, another agent or a person shall be able to do any stage of a ticket from the ticket, its branch, what these refer to and the repository, whoever did the stage before, and without any earlier conversation.
 
 ## Background
 
-What a session learned and the next one needs is written where that one looks. This also lets another agent, or a person, take over.
+Someone may want to design in Claude Code, let factory build it, and repair the last bit by hand.
+
+What a session learned and the next one needs is written where that one looks.

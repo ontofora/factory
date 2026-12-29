@@ -1,33 +1,44 @@
 ---
 status: draft
-because: [req-session-ends-clearly, req-rights-enforced]
+because: [req-session-ends-clearly, req-rights-enforced, req-person-signs-off]
 ---
 
 # The stages
 
-| Stage | Leaves | May change | Web | Judged by |
+| Stage | Answers | Leaves | May change | Web |
 | --- | --- | --- | --- | --- |
-| `explore` | findings, perhaps a prototype | anything, on a branch that is never merged | yes | a person |
-| `define` | needs, risks, requirements | those documents, and the glossary | no | a person |
-| `design` | decisions, specifications, cases | those documents, and the glossary | yes | a person |
-| `build` | a change that passes the checks | all but `docs/qms/` | no | the checks |
-| `review` | findings | nothing: it runs commands in a copy that is thrown away | no | a person |
-| `release` | a version in use | the version, the changelog and the lock files | no | a person |
+| `explore` | what is not known yet? | findings: an answer, a cause, a failing test, a prototype | anything, on a branch that is never merged | yes |
+| `define` | what should hold, and why? | needs, risks, requirements | those documents, and the glossary | no |
+| `design` | how, and in which parts? | decisions, specifications, cases, and interfaces in code | those documents, the glossary, and code without behaviour: files, signatures, comments | yes |
+| `build` | does it work? | a change, with its tests | all but `docs/qms/` and the glossary | no |
+| `review` | is it right, and the right thing? | findings | nothing: commands run in a copy that is thrown away | no |
 
-- A session can pass through several stages, and stops where a person has to judge.
-- No stage makes a document active.
-- A change to the checks themselves is always pointed out.
+Each can also end in questions, a proposal to split, or why it failed, and always leaves a handoff (`spec-handoff`). A ticket skips the stages that it does not need.
+
+| After | Comes |
+| --- | --- |
+| `explore` | the stage that it proposes |
+| `define`, `design` | a person, who signs off |
+| `build` | `review` when the change passes the project's checks and the rights of the stage, else `build` |
+| `review` | the earliest stage at fault, or a person when nothing is left to fix |
+
+So work goes back by itself, but never past `define` or `design` without a person. It is their turn as well after questions, a proposal to split or a failure, and instead of a third `build` in a row, or when work would go back a third time since their last turn.
+
+What a person does then:
+
+- They change or answer what they like, and set `factory:ready` again. With that they agree to what is on the ticket and its branch.
+- They can choose another stage. Factory set the label to the one proposed.
+- `build` can work from draft documents. The person makes them `active` on the branch before merging it. A commit that does only that needs no new review.
+
+For every stage holds:
+
+- A document that it wrote or altered is a draft, also when it was active before.
+- It leaves alone the settings of checks and the instructions for agents, unless the ticket names them.
 
 ## Background
 
-A first guess, to be tried on real tickets: six may be too many.
+After `review` finds a fault in the design, `design` prepares a new draft, so that the person judges a way out and not only a complaint.
 
-NOTE: after DevOps cycle and mattpocock's and Warp's conventions
+Releasing and running a product become stages when we need them; the entire DevOps cycle is the long-term target.
 
-NOTE: potentially different stages depending on type of ticket
-
-NOTE: where is ticket split (when needed)?
-
-NOTE: could, in test-driven-dev build be split? Or is that just a skill? We're trusting here that build agents will write good tests, not cheat and not alter e.g., configs of checks
-
-NOTE: good direction but to be iterated on
+NOTE: this document is in a good direction but to be iterated on; clarity, simplicity, validated
