@@ -1,0 +1,5 @@
+interface:
+  display_name: "stage-4-review"
+  short_description: "Judge a change that you did not make"
+policy:
+  allow_implicit_invocation: false

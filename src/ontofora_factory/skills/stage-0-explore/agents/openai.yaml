@@ -1,0 +1,5 @@
+interface:
+  display_name: "stage-0-explore"
+  short_description: "Find out what is not known yet"
+policy:
+  allow_implicit_invocation: false

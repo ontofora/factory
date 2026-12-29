@@ -1,0 +1,5 @@
+interface:
+  display_name: "stage-2-design"
+  short_description: "Decide how, and in which parts"
+policy:
+  allow_implicit_invocation: false

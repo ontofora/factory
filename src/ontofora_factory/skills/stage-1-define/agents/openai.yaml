@@ -1,0 +1,5 @@
+interface:
+  display_name: "stage-1-define"
+  short_description: "Agree on what should hold, and why"
+policy:
+  allow_implicit_invocation: false
