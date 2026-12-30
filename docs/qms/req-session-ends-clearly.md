@@ -9,4 +9,4 @@ A session shall go on until it can leave one of these on its ticket: a draft pul
 
 ## Background
 
-A person should be able to judge it in one sitting. The (orchestrator) agent decides what that means, as no number of lines or tokens has proved a good measure.
+A person should be able to judge it in one sitting. The lead agent decides what that means, as no number of lines or tokens has proved a good measure.

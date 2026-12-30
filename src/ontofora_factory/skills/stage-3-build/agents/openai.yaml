@@ -1,0 +1,5 @@
+interface:
+  display_name: "stage-3-build"
+  short_description: "Build what a ticket asks for"
+policy:
+  allow_implicit_invocation: false

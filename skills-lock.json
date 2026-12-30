@@ -34,6 +34,13 @@
       "skillPath": "skills/pydantic-ai-harness/SKILL.md",
       "source": "pydantic/skills",
       "sourceType": "github"
+    },
+    "typer": {
+      "commit": "5e459402356fc0d8ab65174e0601e534d4734331",
+      "computedHash": "9e18ded81607670a142917bd090a9d53fd42980154bf48f579f1f40eb0ba368f",
+      "skillPath": "typer/.agents/skills/typer/SKILL.md",
+      "source": "fastapi/typer",
+      "sourceType": "github"
     }
   },
   "version": 2

@@ -11,6 +11,7 @@ ontofora-factory: Lets agents take work from an issue to a pull request, within 
 | `docs/architecture.md` | the files, what each is responsible for, and what uses what |
 | `docs/conventions.md` | how to design, name and write |
 | `docs/qms/` | what was agreed about the product, and why: `qms --help` |
+| `.local/tickets/` | the tickets, until they are GitHub issues |
 | `justfile`, `prek.toml` | the commands, and the checks |
 
 ## Rules
