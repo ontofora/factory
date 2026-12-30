@@ -8,8 +8,8 @@
       "sourceType": "github"
     },
     "building-pydantic-ai-agents": {
-      "commit": "4de843281f5c2799548c39162b248141db03d39d",
-      "computedHash": "a02bdfd4ae0e5ec366b7cd38be3edea1860e83a546d90c149204e7e4a8e0eef3",
+      "commit": "5ca2e95979394b2cc27e3d72bbac37e1f746327e",
+      "computedHash": "1a62f3724058c4f4d120ca6837d362c4deccb36b6e6bda1fb7c6f348a1c902dd",
       "skillPath": "skills/building-pydantic-ai-agents/SKILL.md",
       "source": "pydantic/skills",
       "sourceType": "github"
@@ -29,15 +29,15 @@
       "sourceType": "github"
     },
     "pydantic-ai-harness": {
-      "commit": "4de843281f5c2799548c39162b248141db03d39d",
-      "computedHash": "2a105362a400d935216e3a268dbf5d7b7326c75215d0dc824967bf140fb61f4c",
+      "commit": "5ca2e95979394b2cc27e3d72bbac37e1f746327e",
+      "computedHash": "b6f84d4cfab7215351d85efe8ef59d61544fcabab3e8a0b9d04f2167ac22a3cd",
       "skillPath": "skills/pydantic-ai-harness/SKILL.md",
       "source": "pydantic/skills",
       "sourceType": "github"
     },
     "typer": {
-      "commit": "5e459402356fc0d8ab65174e0601e534d4734331",
-      "computedHash": "9e18ded81607670a142917bd090a9d53fd42980154bf48f579f1f40eb0ba368f",
+      "commit": "02cdc76976b728dab434c213b03af102c92db339",
+      "computedHash": "2f4b644c889ddc04eaf995ba28901b211fee82e9871e82fe0618a2f2f6b9e1c4",
       "skillPath": "typer/.agents/skills/typer/SKILL.md",
       "source": "fastapi/typer",
       "sourceType": "github"
