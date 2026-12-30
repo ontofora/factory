@@ -3,6 +3,7 @@ name: stage-3-build
 description: Build what a ticket asks for, with its tests, on its branch.
 argument-hint: "A ticket, or what it is about"
 disable-model-invocation: true
+license: MIT
 ---
 
 # Build

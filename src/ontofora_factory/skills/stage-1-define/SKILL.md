@@ -3,6 +3,7 @@ name: stage-1-define
 description: Agree on what should hold and why, before anyone decides how.
 argument-hint: "A ticket, or what it is about"
 disable-model-invocation: true
+license: MIT
 metadata:
   note: "coupling with `qms` is present here, to be refined"
 ---

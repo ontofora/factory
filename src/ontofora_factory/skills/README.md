@@ -2,6 +2,8 @@
 
 One for each stage, and the ways of working that they use. `npx skills add ontofora/factory --no-lockfile` copies them into a project.
 
+Unlike the rest of factory, they are under the [MIT License](LICENSE), so that any project can take them.
+
 | From [Matt Pocock's](https://github.com/mattpocock/skills) at `558baad` | |
 | --- | --- |
 | as they were, but for formatting, and how they name the glossary and each other | `diagnosing-bugs`, `pr`, `prototype`, `writing-for-agents` |

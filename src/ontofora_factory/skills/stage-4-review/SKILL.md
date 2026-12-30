@@ -3,6 +3,7 @@ name: stage-4-review
 description: Judge whether a change that you did not make is built right, and is the right thing.
 argument-hint: "A ticket, or what it is about"
 disable-model-invocation: true
+license: MIT
 ---
 
 # Review
