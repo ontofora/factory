@@ -5,7 +5,7 @@ because: [req-ticket-is-enough, req-overview]
 
 # Tickets as files
 
-A ticket as a folder in `.local/tickets/` of its repository, which git ignores:
+A ticket as a folder in `.local/tickets/` of its repository. Factory makes sure that git ignores it there, in `.git/info/exclude`:
 
 ```text
 .local/tickets/7-late-fee/ticket.md
@@ -24,13 +24,13 @@ blocked_by: [5, "owner/other#2"]
 ```
 
 - The fields have the names and meaning of GitHub's, so that a ticket can move there.
-- A comment opens with `author` and `created`.
-- They are in one clone, on the host. Factory gives a session the text, as its workspace does not have the file.
+- A comment opens with `author` and `created`, and one about a line of the change with `path` and `line` too. A handoff has its own fields beside them (`spec-handoff`).
+- They are in one clone, on the host. A workspace gets a copy, of which nothing comes back but the text of the pull request, `pull-request.md` (`spec-thread`).
 - Who can write in the folder is trusted: a file does not show who set a label.
-- When its pull request is merged, factory closes the ticket, as GitHub does by itself.
+- `Closes #7` in a pull request cannot close a file. So `factory start` and `factory status` first close each ticket whose pull request was merged.
 
 In links, `parent` and `blocked_by` take `5` for a ticket of the same repository, and `owner/name#5` for one of another.
 
 ## Background
 
-This is one of the places where tickets can be kept, all behind the same interface. GitHub issues are the other to start with (`dec-work-in-tickets`).
+This is the first of the places where tickets can be kept, all behind the same interface. GitHub issues follow (`dec-work-in-tickets`).

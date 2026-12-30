@@ -1,11 +1,11 @@
 ---
-status: active
+status: draft
 because: [risk-runs-up-cost, risk-nodded-through]
 ---
 
 # Work stops at the limits that a person set
 
-Factory shall stop a session when its budget is used up, and start none while the budget for the day is used up or as many tickets wait for a person as they allow.
+Factory shall stop a session when its budget is used up, start none while the budget for the day is used up, and start none by itself while as many tickets wait for a person as they allow.
 
 ## Background
 

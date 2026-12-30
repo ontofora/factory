@@ -17,6 +17,5 @@ We give each stage a new session, which gets the ticket, the branch and the hand
 
 - Every session sees the same: the ticket, what people wrote, the handoffs, the branch and the repository.
 - Fresh eyes are then up to the skill: a review reads the handoff of a `build` last, as a claim to check.
-- A chat in one session can take as long as a person likes (`spec-commands`).
 - A crash costs one stage at most: factory takes out each commit as it goes.
-- Whether a first repair is better off with the conversation is not measured. We compare on some five tickets.
+- What factory itself finds wrong at the end of a session goes back to the same lead, twice at most: it still knows why it did what it did (`spec-session-judged`). A finding of a review starts a fresh session.

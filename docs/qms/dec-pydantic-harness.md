@@ -9,7 +9,7 @@ We build on PydanticAI Harness, because it has what happens inside a session: to
 
 ## Alternatives
 
-- **Claude Code without a person, or in its cloud:** closest to what we want, but tied to one vendor. The harness [offers it as a model too](https://pydantic.dev/docs/ai/models/claude-agent/), which we have not tried.
+- **Claude Code without a person, or in its cloud:** closest to what we want, but tied to one vendor. We do use it as [a model of the harness](https://pydantic.dev/docs/ai/models/claude-agent/), without its tools and settings.
 - **Pax**, the chat built on the harness: made for a person at the keyboard. Its local small VM has an open network and gets the GitHub token, and a caller cannot tell a finished session from one out of budget.
 - **GitHub Agentic Workflows:** another way to run a harness agent, not another harness (`dec-one-command-any-host`).
 

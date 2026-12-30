@@ -20,6 +20,10 @@ _Avoid_: run, which in PydanticAI is one call of an agent; job
 What a **session** writes on the **ticket** for whoever goes on: a person, or an agent that knows nothing else of it.
 _Avoid_: summary, report
 
+**Thread**:
+All that people and **sessions** left on a **ticket**, its branches and its pull request. Enough to go on from.
+_Avoid_: history, context
+
 ## Who
 
 **Coordinator**:

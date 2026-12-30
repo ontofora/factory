@@ -25,18 +25,19 @@ These labels are factory's. A tracker with states of its own can use those inste
 | Label | Says |
 | --- | --- |
 | none of these | nobody agreed to start yet |
-| `factory:ready` | a person agreed that a session starts |
+| `factory:ready` | a person agreed that a session starts by itself |
 | `factory:running` | a session is working on it |
 | `factory:waiting` | it is a person's turn: the last handoff says for what |
-| `factory:stage:<name>` | the stage it is in, or comes next (`spec-handoff`) |
+| `factory:stage:<name>` | the stage that runs, or else the `next` of the last handoff |
 
 - The type does not choose the stage: a bug whose cause is clear starts at `build`.
 - The body describes behaviour, and names files only in the background: a ticket waits while the code moves.
-- A session reads the body, the handoffs, and what people wrote who may write to the repository, on the ticket and its pull request. Comments of strangers could give orders: a session only hears that there are some.
+- `factory:ready` counts when a person who may write to the repository set it, and nobody changed the text, or pushed to the branch, after that. Otherwise the ticket waits.
+- What people and agents leave on it, and how the next one finds that: `spec-thread`.
 - A session leaves one commit, or more when each can be judged by itself, and never rewrites those before it.
-- A ticket has one branch that is merged, `<number>-<words>`, with its documents and its change. Factory brings it up to date with the main branch before a session, which undoes no sign-off, and pushes it after. It opens the pull request, as a draft, once there is something to judge.
-- What `explore` makes goes on `<number>-explore`, which is never merged. Its handoff links to what is of use to the next stage.
-- It can start when it is `factory:ready`, and all that blocks it is closed.
+- A ticket has one branch that is merged, `<number>-<words>`, with its documents and its change. Factory brings it up to date with the branch that it merges into before a session, which undoes no sign-off, and pushes it after. On a conflict it does not start, and the ticket waits.
+- Factory opens the pull request, as a draft, once there is something to judge: a design too.
+- It can start by itself when it is `factory:ready`, and all that blocks it is closed.
 
 ## Background
 

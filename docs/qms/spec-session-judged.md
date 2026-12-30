@@ -1,0 +1,21 @@
+---
+status: draft
+because: [req-checked-apart, req-rights-enforced]
+---
+
+# What factory judges
+
+At the end of a session, factory looks whether:
+
+1. there is a handoff, and nothing is uncommitted;
+2. only files changed that the stage may change (`spec-stages`), as far as their paths tell;
+3. after a `build` that goes on to `review`, the project's checks pass on a clean copy.
+
+What is wrong goes back to the same lead, twice at most. After that the ticket waits for a person.
+
+**Commits are pushed** whenever the second holds, also when a session fails or is stopped, so that a person can see them. When it does not hold, they stay in factory's clone, and the handoff says where. The next session starts from what was pushed.
+
+**A `review` starts only on a commit whose checks passed**, whoever made it, or whose failure a person accepted:
+
+- Factory runs them first when it has not yet. When they fail, `build` is next.
+- When the lead of a `build` cannot make a check pass, such as when a service is down, it asks for a person in its handoff. They take the cause away and start `build` again, or accept the failure with `--stage review`. The review hears of it.

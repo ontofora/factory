@@ -5,39 +5,37 @@ because: [req-session-ends-clearly, req-rights-enforced, req-person-signs-off]
 
 # The stages
 
-| Stage | Answers | Leaves | May change | Web |
-| --- | --- | --- | --- | --- |
-| `explore` | what is not known yet? | findings: an answer, a cause, a failing test, a prototype | anything, on a branch that is never merged | yes |
-| `define` | what should hold, and why? | needs, risks, requirements | those documents, and the glossary | no |
-| `design` | how, and in which parts? | decisions, specifications, cases, and interfaces in code | those documents, the glossary, and code without behaviour: files, signatures, comments | yes |
-| `build` | does it work? | a change, with its tests | all but `docs/qms/` and the glossary | no |
-| `review` | is it right, and the right thing? | findings | nothing: commands run in a copy that is thrown away | no |
+| Stage | Answers | Leaves | May change | Web | Then |
+| --- | --- | --- | --- | --- | --- |
+| `explore` | what is not known yet? | findings: an answer, a cause, a failing test, a prototype | anything, on a branch that is never merged | yes | what it proposes, but not past a draft that nobody signed |
+| `define` | what should hold, and why? | needs, risks, requirements | those documents, and the glossary | no | a person signs off |
+| `design` | how, and in which parts? | decisions, specifications, cases, and interfaces in code | those documents, the glossary, and code without behaviour: files, signatures, comments | yes | a person signs off |
+| `build` | does it work? | a change, with its tests | all but `docs/qms/` and the glossary | no | `review` |
+| `review` | is it right, and the right thing? | findings | nothing: commands run in a copy that is thrown away | no | the earliest stage at fault, or a person when nothing is left to fix |
 
 Each can also end in questions, a proposal to split, or why it failed, and always leaves a handoff (`spec-handoff`). A ticket skips the stages that it does not need.
 
-| After | Comes |
-| --- | --- |
-| `explore` | the stage that it proposes |
-| `define`, `design` | a person, who signs off |
-| `build` | `review` when the change passes the project's checks and the rights of the stage, else `build` |
-| `review` | the earliest stage at fault, or a person when nothing is left to fix |
+Before anything follows, factory judges what a session leaves (`spec-session-judged`).
 
-So work goes back by itself, but never past `define` or `design` without a person. It is their turn as well after questions, a proposal to split or a failure, and instead of a third `build` in a row, or when work would go back a third time since their last turn.
+From any stage, work can go (back) to `explore`, when something has to be found out, on the web or by an experiment.
+
+So work goes back by itself, but never on from `define` or `design` without a person. It is their turn as well after questions, a proposal to split or a failure, and when work would go back a third time since their last turn.
 
 What a person does then:
 
-- They change or answer what they like, and set `factory:ready` again. With that they agree to what is on the ticket and its branch.
-- They can choose another stage. Factory set the label to the one proposed.
-- `build` can work from draft documents. The person makes them `active` on the branch before merging it. A commit that does only that needs no new review.
+- They answer, change or comment, on the ticket or in the pull request, and start it again. With that they agree to what is on the ticket and its branch.
+- They choose the stage: `design` for a fault in the design. Without a choice it is the `next` of the last handoff. Whichever it is, what they wrote guides it (`spec-thread`).
+- `build` can work from draft documents. The person makes them `active` on the branch before merging it. That alone needs no new review.
 
 For every stage holds:
 
+- **Web** means a worker that searches and reads it for the lead. Commands reach only package registries.
 - A document that it wrote or altered is a draft, also when it was active before.
-- It leaves alone the settings of checks and the instructions for agents, unless the ticket names them.
+- It leaves alone the settings of checks and the instructions for agents, unless the ticket names them. Factory lists such changes for the person.
 
 ## Background
 
-After `review` finds a fault in the design, `design` prepares a new draft, so that the person judges a way out and not only a complaint.
+When `review` finds a fault in the design, `design` drafts a way out, so that the person judges more than a complaint.
 
 Releasing and running a product become stages when we need them; the entire DevOps cycle is the long-term target.
 

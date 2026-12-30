@@ -5,35 +5,29 @@ because: [req-limits-hold, req-works-by-hand]
 
 # Settings
 
-Factory needs none for a project that has `just setup` and `just ci`. A project can say otherwise in `factory.toml`, read from its main branch:
+A project needs none: factory runs its `just setup` and `just ci`.
 
-```toml
-setup = "npm ci"
-check = "npm test"
-keep = ["eslint.config.js"] # only changes when the ticket names it, as what factory knows already
-```
-
-The host has `~/.config/factory/config.toml`, or the file that `FACTORY_CONFIG` names, such as in a workflow:
+The host has `~/.config/factory/config.toml`:
 
 ```toml
 repositories = ["owner/name"]
-parallel = 1 # sessions at once, each of another ticket
-waiting = 5  # tickets that wait for a person, before no other starts
-cost = 20    # dollars a day
+model = "claude-agent:claude-opus-5-6"
+requests = 100 # to the model, in one session
+minutes = 60   # for one session
+cost = 20      # dollars a day, for all sessions together
+waiting = 5    # tickets that wait for a person, before no other starts
+parallel = 1   # tickets that `factory start` works on at once
 
-[session]
-model = "anthropic:claude-opus-5-6"
-requests = 100
-minutes = 60
-
-[session.review] # what differs in one stage
-model = "anthropic:claude-sonnet-5-6"
+[review] # what differs in one stage
+model = "claude-agent:claude-sonnet-5-6"
 ```
 
-- Only the host decides on repositories, models and budgets, so that no project or agent raises its own.
-- What workers use counts for their session. Time in which it waits for you in a chat does not.
-- When the budget of a session runs out, the lead gets one last request for its handoff, and the ticket waits for a person.
-- At a limit of the model's provider, such as Anthropic's for five hours, factory keeps the commits and writes the handoff itself. The ticket stays `factory:ready`, and starts no sooner than the reset.
+- Only the host decides on these, so that no project or agent raises its own.
+- `claude-agent` is [Claude Code with your own login](https://pydantic.dev/docs/ai/models/claude-agent/). Any other model of PydanticAI works too. For both, the cost is what the provider's API charges for the tokens.
+- One budget holds for a whole session, also when factory sends the lead back to repair something. Workers get a smaller part of it, so that they cannot use up what the lead needs.
+- Factory keeps a few requests of it back. When the rest is used up, it asks the lead for its handoff, as it asks for a repair (`spec-session-judged`), and the ticket waits for a person.
+- When no handoff comes, such as at a limit of a plan, factory writes it.
+- `requests` and `minutes` bound one session. `cost` bounds a day: factory adds up the records of that day's sessions, before each start. It holds for every start, `waiting` only for work that starts by itself.
 - Keys come from factory's own environment, which no session gets.
 
 ## Background
