@@ -3,6 +3,7 @@ name: stage-2-design
 description: Decide how to do it and in which parts, up to the interfaces.
 argument-hint: "A ticket, or what it is about"
 disable-model-invocation: true
+license: MIT
 ---
 
 # Design

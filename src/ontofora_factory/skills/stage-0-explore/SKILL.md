@@ -3,6 +3,7 @@ name: stage-0-explore
 description: Find out what is not known yet, so that the next stage can decide or build.
 argument-hint: "A ticket, or what it is about"
 disable-model-invocation: true
+license: MIT
 ---
 
 # Explore
