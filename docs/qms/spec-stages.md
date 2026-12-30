@@ -29,7 +29,7 @@ What a person does then:
 
 For every stage holds:
 
-- **Web** means a worker that searches and reads it for the lead. Commands reach only package registries.
+- **Web** means a worker that searches and reads it for the lead. Commands reach only what tools and packages are installed from, which includes `github.com`, without a login.
 - A document that it wrote or altered is a draft, also when it was active before.
 - It leaves alone the settings of checks and the instructions for agents, unless the ticket names them. Factory lists such changes for the person.
 

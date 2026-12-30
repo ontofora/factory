@@ -9,8 +9,7 @@ A session that finds its ticket too big stops, and proposes the parts in its han
 
 - The ticket becomes their parent, and keeps what was agreed for all. A person closes it when they are done.
 - Its documents are merged first. Each part then starts from the main branch, and is merged there.
-- Parts that are not safe to merge alone go to a feature branch, `feature/<number of the parent>-<words>`. When that branch exists, the parts of that parent start from it and are merged into it, instead of the main branch. The branch is protected in the same way (`dec-approve-on-github`).
-- Factory closes a part that is merged there, as GitHub does so only for the main branch.
+- Parts that are not safe to merge alone go to a feature branch, which a person makes: `feature/<number of the parent>-<words>`. While it exists, it takes the place of the main branch for the parts of that parent. All else stays the same.
 - When the parts are done, the feature branch gets a pull request to the main branch, with a review of the whole.
 
 ## Background

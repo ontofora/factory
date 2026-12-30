@@ -6,12 +6,12 @@ What each file is responsible for, and how they work together: enough to find wh
 
 Planned for the first session: the code follows it, or changes it here.
 
-`cli` reads a command and prints. `work` takes a ticket through its sessions, and is the only one that knows the order of things:
+`cli` reads a command, and shows the events that the others log (`spec-commands`): they all use Logfire's API for that, and none prints. `work` takes a ticket through its sessions, and is the only one that knows the order of things:
 
-1. It locks the ticket on the host, and asks `tickets` for it and `stages` for what the stage may do.
+1. It locks the ticket on the host, and asks `tickets` for it and `stages` for what the stage may do. The lock ends with the process, so a crash leaves none.
 2. `repository` brings factory's own clone up to date and makes the ticket's branch.
-3. `workspace` opens a new small VM with that branch and the ticket's thread in it (`spec-thread`), and `session` lets the lead work there. After each tool call, `repository` takes new commits out into the clone.
-4. When the lead is done, `work` judges the branch (`spec-session-judged`), with the checks in a second new workspace. What is wrong goes back to the lead, as a further run in the same session.
+3. `workspace` opens a new small VM with the branches of the ticket and its thread in it (`spec-thread`), and `session` lets the lead work there. After each tool call, `repository` takes new commits out into the clone.
+4. When the lead is done, `work` judges the branch (`spec-session-judged`), with the checks in a second new workspace. What is wrong goes back to the lead, as a further run with the same messages and usage.
 5. `repository` pushes, `pull_requests` opens one, and `tickets` gets the handoff.
 
 | Only | Knows |

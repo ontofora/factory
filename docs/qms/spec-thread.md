@@ -22,7 +22,7 @@ How a session finds them:
 - What a person wrote guides any stage: what to look at, what to weigh, what to change.
 - What has to outlast the ticket goes into documents or code before it closes. Nobody has to read a closed ticket.
 
-In factory, a workspace has no way to reach GitHub. So factory puts the thread in it, in the form of `spec-local-tickets` wherever the ticket is kept, with the ticket's parent and what blocks it, and a clone with all branches of the ticket. An agent then looks as it would in a person's clone.
+In factory, a workspace has no login for GitHub. So factory puts the thread in it, in the form of `spec-local-tickets` wherever the ticket is kept, with the ticket's parent and what blocks it, and a clone with all branches of the ticket. An agent then looks as it would in a person's clone.
 
 Comments of people who may not write to the repository could give orders. Factory leaves them out, and says that there are some.
 

@@ -25,9 +25,8 @@ blocked_by: [5, "owner/other#2"]
 
 - The fields have the names and meaning of GitHub's, so that a ticket can move there.
 - A comment opens with `author` and `created`, and one about a line of the change with `path` and `line` too. A handoff has its own fields beside them (`spec-handoff`).
-- They are in one clone, on the host. A workspace gets a copy, of which nothing comes back but the text of the pull request, `pull-request.md` (`spec-thread`).
+- They are in one clone, on the host. A workspace gets a copy, of which nothing comes back but the text of the pull request, `pull-request.md`, which the lead writes beside `ticket.md`.
 - Who can write in the folder is trusted: a file does not show who set a label.
-- `Closes #7` in a pull request cannot close a file. So `factory start` and `factory status` first close each ticket whose pull request was merged.
 
 In links, `parent` and `blocked_by` take `5` for a ticket of the same repository, and `owner/name#5` for one of another.
 

@@ -36,7 +36,8 @@ These labels are factory's. A tracker with states of its own can use those inste
 - What people and agents leave on it, and how the next one finds that: `spec-thread`.
 - A session leaves one commit, or more when each can be judged by itself, and never rewrites those before it.
 - A ticket has one branch that is merged, `<number>-<words>`, with its documents and its change. Factory brings it up to date with the branch that it merges into before a session, which undoes no sign-off, and pushes it after. On a conflict it does not start, and the ticket waits.
-- Factory opens the pull request, as a draft, once there is something to judge: a design too.
+- Factory opens the pull request, as a draft, once there is something to judge: a design too. When a review leaves nothing to fix, it takes the draft mark off: a person can merge.
+- `factory start` and `factory status` first close each ticket whose pull request was merged, whichever branch it went into, unless it has parts that are open.
 - It can start by itself when it is `factory:ready`, and all that blocks it is closed.
 
 ## Background
