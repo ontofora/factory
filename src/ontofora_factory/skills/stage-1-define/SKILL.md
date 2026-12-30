@@ -9,7 +9,7 @@ metadata:
 
 # Define
 
-Read the ticket with its comments, what it links to, and its branch.
+Read the ticket, its last handoff and what people wrote after that. Look up earlier comments, links and the branches `<number>-*` when you need them.
 
 Settle what should be true for whom, why, and what could go wrong. How it is done comes later: when a solution comes up, ask what it is for.
 

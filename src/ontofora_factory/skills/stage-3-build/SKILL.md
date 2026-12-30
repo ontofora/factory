@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Build
 
-Read the ticket with its comments, what it links to, and its branch.
+Read the ticket, its last handoff and what people wrote after that. Look up earlier comments, links and the branches `<number>-*` when you need them.
 
 1. **New behaviour:** use the `tdd` skill, at the interfaces that the design names. **A bug:** use the `diagnosing-bugs` skill until one command fails because of it.
 2. When the code makes the change hard, first make the change easy, in a commit of its own.

@@ -7,14 +7,14 @@ disable-model-invocation: true
 
 # Design
 
-Read the ticket with its comments, what it links to, and its branch.
+Read the ticket, its last handoff and what people wrote after that. Look up earlier comments, links and the branches `<number>-*` when you need them.
 
 What should hold was agreed. When that turns out wrong or incomplete, say so and stop, instead of designing around it.
 
 1. Read the code that this touches, and what was decided about it.
 2. Use the `codebase-design` skill for the shape: which modules, which interfaces, where the seams for tests are. For an interface that matters, design it twice.
 3. Use the `grilling` skill on the choices that are a person's: hard to undo, or a matter of taste. Settle the others yourself. A question that only running code answers is for the `prototype` skill.
-4. Write down the decisions that the `domain-modeling` skill finds worth it, and the specifications that others rely on, in the project's own form. Interfaces can go in the code: files, signatures and comments, without behaviour.
+4. Write down the decisions that the `domain-modeling` skill finds worth it, and the specifications that others rely on, in the project's own form. Interfaces can go in the code: files, signatures and comments, without behaviour. When the project's checks refuse that, or the design is small, the handoff is enough.
 5. When it is more than a person can judge in one sitting, use the `to-tickets` skill.
 6. Let an agent with a fresh context try to build it in its head: where would it have to guess?
 

@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Explore
 
-Read the ticket with its comments, what it links to, and its branch.
+Read the ticket, its last handoff and what people wrote after that. Look up earlier comments, links and the branches `<number>-*` when you need them.
 
 Name the questions that stand in the way, sharply enough that you would recognise an answer. Drop those whose answer would change nothing. Then take the way that fits each:
 
@@ -18,7 +18,7 @@ Name the questions that stand in the way, sharply enough that you would recognis
 
 Doubt what the ticket takes for granted too: a wrong premise is the best thing to find here.
 
-What you make is there to learn from, and is never merged. Commit it on the branch `<number>-explore`.
+What you make is there to learn from, and is never merged. Commit it on a branch of its own, `<number>-explore-<words>`, from the ticket's branch.
 
 When too much is open for one session, use the `to-tickets` skill to propose a ticket for each question that you can state.
 

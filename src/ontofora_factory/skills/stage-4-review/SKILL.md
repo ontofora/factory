@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Review
 
-Read the ticket with its comments, what it links to, and its branch. Read what its author says about the change last: it is a claim, not a fact.
+Read the ticket and what people wrote on it or on the change: that says what to look at and what to weigh. Look up earlier comments, links and the branches `<number>-*` when you need them. The handoffs are the comments that open with `next` or `person`. Read the last one only when you have judged the change yourself, and keep it from the agents below: it is a claim, not a fact. Answer the doubts in it.
 
 Take the diff against the target branch, and let two or more agents with a fresh context look at it, apart from each other, so that one question does not hide the other:
 
@@ -20,4 +20,4 @@ For each, say what goes wrong for whom, and what is at fault: the change, the de
 
 In a later round, first say of each earlier finding whether it is fixed, then look at what changed since.
 
-Change nothing on the branch. End with the `handoff` skill: the verdict first. The next stage is the earliest one at fault, or a person when nothing has to be fixed. "Nothing found" is a good result: say what you tried.
+Change nothing on the branch. End with the `handoff` skill: the verdict first. The next stage is the earliest one at fault. When nothing has to be fixed, there is none, and a person merges. "Nothing found" is a good result: say what you tried.
