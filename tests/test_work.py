@@ -1,0 +1,467 @@
+"""What a session does and leaves, seen on the ticket, the remote and the pull request."""
+
+import asyncio
+import json
+import multiprocessing
+import os
+import signal
+from concurrent.futures import ThreadPoolExecutor
+lazy from collections.abc import Generator
+lazy from pathlib import Path
+
+import pytest
+from bench import DONE, TEXT, TICKET, WORK, Bench
+
+from ontofora_factory.frontmatter import split
+from ontofora_factory.git import git
+from ontofora_factory.refusal import RefusedError
+from ontofora_factory.settings import Settings
+from ontofora_factory.stages import Stage
+
+
+def ask(person: str, following: str = "build") -> str:
+    return f"---\nnext: {following}\nperson: {person}\n---\n\nWhy.\n"
+
+
+def test_spec_session_judged__a_build_whose_checks_pass_is_published(bench: Bench) -> None:
+    handoff, own = bench.start(f"$ {WORK}", DONE)
+
+    assert own, handoff.text
+    assert (handoff.next, handoff.person) == ("review", "")
+    assert bench.pushed() == ["feat: no fee"]
+    assert bench.pulls.open["7-late-fee"].body == "Free\n"
+    assert bench.opened == 2  # One to work in, one to check in.
+    assert not list(bench.folder.glob("workspace-*"))
+
+
+def test_spec_handoff__is_a_comment_with_the_facts_of_the_session(bench: Bench) -> None:
+    bench.start(f"$ {WORK}", DONE)
+
+    fields, text = split((bench.ticket / "comments/1.md").read_text())
+    start, head = str(fields["commits"]).split("..")
+    assert git(bench.origin, "rev-parse", "main", "7-late-fee").split() == [
+        git(bench.origin, "rev-parse", start),
+        git(bench.origin, "rev-parse", head),
+    ]
+    assert (fields["author"], fields["stage"], fields["session"]) == ("factory", "build", "7-1")
+    assert (fields["requests"], fields["minutes"]) == (2, 1)
+    assert text == "No fee on holidays any more.\n"
+
+
+def test_spec_ticket__only_the_labels_of_factory_change(bench: Bench) -> None:
+    bench.start(f"$ {WORK}", DONE)
+
+    before = 'labels: ["mine", "factory:ready", "factory:stage:build"]'
+    after = "labels: [mine, 'factory:waiting', 'factory:stage:review']"
+    assert (bench.ticket / "ticket.md").read_text() == TICKET.replace(before, after)
+
+
+def test_case_says_done_checks_fail(bench: Bench) -> None:
+    fix = "$ echo free > fee.txt && git commit -qam 'fix: lower case'"
+
+    handoff, _ = bench.start(f"$ {WORK.replace('echo free', 'echo FREE')}", DONE, fix, DONE)
+
+    assert handoff.next == "review"
+    assert "FREE" in bench.asked[1]
+    assert bench.pushed() == ["fix: lower case", "feat: no fee"]
+
+
+def test_spec_session_judged__a_person_decides_after_two_repairs(bench: Bench) -> None:
+    handoff, own = bench.start(f"$ {WORK.replace('echo free', 'echo FREE')}", DONE, DONE, DONE)
+
+    assert own
+    assert len(bench.asked) == 3
+    assert (handoff.next, handoff.person) == (
+        "build",
+        "see what is still wrong, then start it again",
+    )
+    assert "The project's checks fail" in handoff.text
+    assert bench.pushed() == ["feat: no fee"]  # A person can see it.
+
+
+@pytest.mark.parametrize(
+    ("move", "says"),
+    [
+        (f"$ {WORK} && echo more > new.txt", "new.txt"),
+        (f"$ {WORK} && rm {TEXT}", "no text for the pull request"),
+        (f"$ {WORK} && git switch -qc other", "not on the branch"),
+        ("$ git commit -q --amend -m 'feat: other'", "rewritten"),
+        (
+            "$ mkdir -p docs/qms && echo x > docs/qms/a.md && git add . && git commit -qm x",
+            "docs/qms/a.md",
+        ),
+        ("$ mkdir x && git mv docs/qms/old.md x && git commit -qm x", "docs/qms/old.md"),
+        (
+            "$ echo x > \"$(printf 'calf\\351')\" && git add . && git commit -qm x",
+            "no text for the pull request",
+        ),
+    ],
+)
+def test_spec_session_judged__what_is_wrong_goes_back(bench: Bench, move: str, says: str) -> None:
+    question = ask("answer me")
+
+    bench.start(move, question, question, question)
+
+    assert says in bench.asked[1]
+
+
+def test_spec_session_judged__what_the_lead_took_back_is_gone(bench: Bench) -> None:
+    undo = "$ git reset -q --hard HEAD~1"
+
+    handoff, _ = bench.start("$ echo x > key && git add . && git commit -qm x", undo, ask("x"))
+
+    assert "What factory found" not in handoff.text
+    assert handoff.commits is None
+    assert git(bench.origin, "branch", "--list", "7-*") == ""
+
+
+def test_spec_session_judged__what_was_refused_is_published_next_time(bench: Bench) -> None:
+    bench.pulls.refuses = "down"
+    bench.start(f"$ {WORK}", DONE)
+    bench.pulls.refuses = ""
+
+    bench.start(f"$ echo Again > {TEXT}", ask("x"), stage=Stage.BUILD)
+
+    assert bench.pulls.open["7-late-fee"].body == "Again\n"
+
+
+def test_spec_session_judged__what_the_stage_may_not_change_stays_in_the_clone(
+    bench: Bench,
+) -> None:
+    move = "$ echo x > docs/glossary.md && git add . && git commit -qm x"
+
+    handoff, _ = bench.start(move, DONE, DONE, DONE)
+
+    assert git(bench.origin, "branch", "--list", "7-*") == ""
+    assert not bench.pulls.open
+    command = next(line for line in handoff.text.splitlines() if line.startswith("git fetch"))
+    git(bench.clone, *command.split()[1:])
+    assert git(bench.clone, "log", "-1", "--format=%an %s", "FETCH_HEAD") == "factory x"
+
+
+def test_spec_stages__a_design_may_change_documents_and_runs_no_checks(bench: Bench) -> None:
+    move = (
+        f"$ {WORK} && mkdir -p docs/qms && echo X > docs/qms/a.md && git add . && git commit -qm x"
+    )
+
+    handoff, _ = bench.start(move, ask("sign it"), stage=Stage.DESIGN)
+
+    assert handoff.person == "sign it"
+    assert bench.opened == 1
+    assert "7-late-fee" in bench.pulls.open
+
+
+@pytest.mark.parametrize(
+    "answer", ["All done!", "---\nnext: ship\n---\n", "---\nstage: build\n---\n"]
+)
+def test_spec_handoff__an_answer_that_is_none_goes_back(bench: Bench, answer: str) -> None:
+    handoff, own = bench.start(answer, ask("choose"))
+
+    assert own
+    assert "is no handoff" in bench.asked[1]
+    assert handoff.person == "choose"
+
+
+def test_spec_handoff__factory_writes_it_when_the_lead_does_not(bench: Bench) -> None:
+    handoff, own = bench.start("Done.", "Done!", "Really.")
+
+    assert not own
+    assert handoff.next == "build"
+    assert "Factory wrote this" in handoff.text
+
+
+def test_req_limits_hold__with_the_last_request_a_lead_can_still_hand_over(bench: Bench) -> None:
+    bench.settings = Settings(requests=2, minutes=5)
+
+    handoff, own = bench.start(
+        f"$ {WORK} && echo more > new.txt", ask("go on?"), "$ rm new.txt", DONE
+    )
+
+    assert own
+    assert "new.txt" in bench.asked[1]
+    assert handoff.requests == 4
+
+
+def test_req_limits_hold__a_used_up_budget_waits_for_a_person(bench: Bench) -> None:
+    bench.settings = Settings(requests=2, minutes=5)
+
+    handoff, _ = bench.start(f"$ {WORK}", DONE)
+
+    assert handoff.person == "decide whether to go on: its requests were used up"
+
+
+def test_spec_settings__a_worker_that_takes_the_last_request_does_not_end_the_session(
+    bench: Bench,
+) -> None:
+    bench.settings = Settings(requests=4, minutes=5)
+
+    handoff, own = bench.start(
+        "$ true", f"$ {WORK}", "@coder Look.", "I looked.", ask("go on?", "review")
+    )
+
+    assert own, handoff.text
+    assert "Your budget is used up" in bench.asked[1]
+    assert handoff.requests == 5
+
+
+def test_spec_settings__the_time_ends_in_the_middle_of_a_command(bench: Bench) -> None:
+    bench.settings = Settings.model_construct(requests=20, minutes=0.03)
+
+    handoff, own = bench.start(f"$ {WORK} && sleep 30", ask("go on?", "review"))
+
+    assert own, handoff.text
+    assert "Your budget is used up" in bench.asked[1]
+    assert bench.pushed() == ["feat: no fee"]
+
+
+def test_spec_stages__only_a_design_has_a_worker_with_the_web(bench: Bench) -> None:
+    bench.start("@researcher Look it up.", "It says so.", ask("x"), stage=Stage.DESIGN)
+    assert not any("Factory cannot take this" in asked for asked in bench.asked)
+
+    handoff, _ = bench.start("@researcher Look it up.", ask("y"), stage=Stage.BUILD)
+    assert handoff.person == "y"
+
+
+def test_req_session_ends_clearly__whatever_fails(bench: Bench) -> None:
+    def fail() -> str:
+        message = "no such thing"
+        raise ZeroDivisionError(message)
+
+    handoff, own = bench.start(f"$ {WORK}", fail)
+
+    assert not own
+    assert "no such thing" in handoff.text
+    assert bench.pushed() == ["feat: no fee"]
+    assert "factory:waiting" in (bench.ticket / "ticket.md").read_text()
+
+
+def test_req_session_ends_clearly__when_github_refuses(bench: Bench) -> None:
+    bench.pulls.refuses = "no login"
+
+    handoff, own = bench.start(f"$ {WORK}", DONE)
+
+    assert own
+    assert "GitHub refused: no login" in handoff.text
+    assert handoff.person
+
+
+def test_spec_commands__ctrl_c_keeps_the_commits(bench: Bench) -> None:
+    def interrupt() -> str:
+        os.kill(os.getpid(), signal.SIGINT)
+        return "$ sleep 10"
+
+    handoff, own = bench.start(f"$ {WORK}", interrupt)
+
+    assert not own
+    assert "It was stopped" in handoff.text
+    assert bench.pushed() == ["feat: no fee"]
+    assert not list(bench.folder.glob("workspace-*"))
+
+
+def test_spec_thread__a_lead_finds_what_people_left(bench: Bench) -> None:
+    (bench.ticket / "comments").mkdir()
+    (bench.ticket / "comments/1.md").write_text("Mind the holidays.\n")
+    other = bench.clone / ".local/tickets/5-holidays"
+    other.mkdir()
+    (other / "ticket.md").write_text("---\ntitle: Holidays\n---\n")
+    text = TICKET.replace("type: feature", 'type: feature\nblocked_by: [5, "owner/other#2"]')
+    (bench.ticket / "ticket.md").write_text(text)
+    seen = bench.folder / "seen"
+    look = (
+        "cat .local/tickets/7-late-fee/comments/1.md .local/tickets/5-holidays/ticket.md",
+        "git status --short",
+        "git rev-parse --abbrev-ref origin/HEAD HEAD",
+    )
+
+    bench.start(f"$ ({'; '.join(look)}) > {seen}", ask("x"))
+
+    assert "ticket 7" in bench.asked[0]
+    assert "Mind the holidays" not in bench.asked[0]
+    assert seen.read_text() == (
+        "Mind the holidays.\n---\ntitle: Holidays\n---\norigin/main\n7-late-fee\n"
+    )
+
+
+def test_req_ticket_is_enough__a_session_goes_on_from_the_branch(bench: Bench) -> None:
+    bench.start(f"$ {WORK}", DONE)
+    (bench.clone / "other.txt").write_text("other\n")
+    git(bench.clone, "add", ".")
+    git(bench.clone, "commit", "-qm", "feat: other")
+    git(bench.clone, "push", "-q")
+
+    handoff, _ = bench.start(
+        f"$ cat other.txt {TEXT} && echo '# more' >> justfile && git commit -qam 'feat: more'",
+        DONE,
+        stage=Stage.BUILD,
+    )
+
+    assert handoff.session == "7-2"
+    assert bench.pushed() == [
+        "feat: more",
+        "Merge remote-tracking branch 'origin/main' into 7-late-fee",
+        "feat: no fee",
+    ]
+    assert bench.pulls.open["7-late-fee"].body == "Free\n"
+
+
+def test_req_sessions_kept__a_record_with_the_conversations(bench: Bench) -> None:
+    bench.start(f"$ {WORK}", "@coder Look.", "I looked closely.", DONE)
+
+    folder = bench.state / "sessions/7-1"
+    record = json.loads((folder / "session.json").read_text())
+    assert record["head"] == git(bench.origin, "rev-parse", "7-late-fee")
+    said = "".join(file.read_text() for file in folder.glob("conversations/*/snapshots/*.json"))
+    assert "feat: no fee" in said
+    assert "I looked closely." in said
+
+
+def test_case_crash__the_record_is_there_from_the_start(bench: Bench) -> None:
+    def look() -> str:
+        record = json.loads((bench.state / "sessions/7-1/session.json").read_text())
+        assert (record["branch"], record["handoff"]) == ("7-late-fee", None)
+        return ask("x")
+
+    assert bench.start(look)[1]
+
+
+def test_req_session_ends_clearly__what_the_lead_said_is_kept(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail(*_: object) -> None:
+        message = "no machine"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr("ontofora_factory.judge.set_up", fail)
+
+    handoff, own = bench.start(f"$ {WORK}", DONE)
+
+    assert own
+    assert handoff.next is Stage.BUILD
+    assert "No fee on holidays any more." in handoff.text
+    assert "no machine" in handoff.text
+
+
+def test_req_session_ends_clearly__when_a_person_breaks_the_ticket(bench: Bench) -> None:
+    def broken() -> str:
+        (bench.ticket / "ticket.md").write_text("---\nlabels: [\n---\n")
+        return ask("x")
+
+    handoff, own = bench.start(broken)
+
+    assert own
+    assert "person: x" in (bench.ticket / "comments/1.md").read_text()
+    assert handoff.person == "x"
+
+
+def test_req_limits_hold__checks_that_hang(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontofora_factory.workspace._SECONDS", 3)
+    (bench.clone / "justfile").write_text("setup:\nci:\n    sleep 60\n")
+    git(bench.clone, "commit", "-qam", "test: hang")
+    git(bench.clone, "push", "-q")
+
+    handoff, _ = bench.start(f"$ {WORK}", DONE, ask("x"))
+
+    assert "clean copy" in bench.asked[1]
+    assert handoff.person == "x"
+
+
+def test_spec_handoff__cannot_take_over_a_terminal(bench: Bench) -> None:
+    handoff, _ = bench.start("---\nperson: x\n---\nA\x1b]52;c;eA==\x07\r\n\tB\n")
+
+    assert handoff.markdown().endswith("A]52;c;eA==\n\tB\n")
+
+
+def test_dec_skills_for_any_agent__the_projects_version_counts(bench: Bench) -> None:
+    skill = bench.clone / ".agents/skills/stage-3-build/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: stage-3-build\ndescription: x\n---\n\nOur own way.\n")
+    git(bench.clone, "add", ".")
+    git(bench.clone, "commit", "-qm", "docs: skill")
+    git(bench.clone, "push", "-q")
+
+    bench.start(ask("x"))
+
+    assert "Our own way." in bench.asked[0]
+
+
+class TestRefused:
+    """What does not start, and so leaves the ticket as it is."""
+
+    @pytest.fixture(autouse=True)
+    def _unchanged(self, bench: Bench) -> Generator[None]:
+        yield
+        assert "factory:running" not in (bench.ticket / "ticket.md").read_text()
+        assert bench.opened == 0
+
+    def refused(self, bench: Bench, says: str, stage: Stage | None = None) -> None:
+        with pytest.raises(RefusedError, match=says):
+            bench.start(stage=stage)
+
+    def test_spec_commands__without_a_stage(self, bench: Bench) -> None:
+        (bench.ticket / "ticket.md").write_text("---\ntitle: x\n---\n")
+        self.refused(bench, "in no stage")
+
+    def test_a_stage_that_factory_cannot_do(self, bench: Bench) -> None:
+        self.refused(bench, "by hand", Stage.REVIEW)
+
+    def test_a_ticket_that_is_not_there(self, bench: Bench) -> None:
+        bench.ticket.rename(bench.ticket.with_name("8-late-fee"))
+        try:
+            self.refused(bench, "has no folder")
+        finally:
+            bench.ticket.with_name("8-late-fee").rename(bench.ticket)
+
+    def test_spec_commands__commits_that_are_not_pushed(self, bench: Bench) -> None:
+        git(bench.clone, "switch", "-qc", "7-by-hand")
+        git(bench.clone, "commit", "-q", "--allow-empty", "-m", "feat: mine")
+        self.refused(bench, "not pushed")
+
+    def test_spec_ticket__a_conflict(self, bench: Bench) -> None:
+        for branch in ("7-late-fee", "main"):
+            git(bench.clone, "switch", "-qC", branch, "origin/main")
+            (bench.clone / "fee.txt").write_text(f"{branch}\n")
+            git(bench.clone, "commit", "-qam", "feat: change")
+        git(bench.clone, "push", "-q", "origin", "main", "7-late-fee")
+        self.refused(bench, "conflicts with")
+
+    def test_no_connection(self, bench: Bench) -> None:
+        bench.origin.rename(bench.folder / "gone")
+        self.refused(bench, "cannot fetch")
+
+
+def test_spec_commands__a_second_start_is_refused(bench: Bench) -> None:
+    def second() -> str:
+        with pytest.raises(RefusedError, match="is working on"):
+            asyncio.run(bench.factory().start(7))
+        return ask("x")
+
+    def in_a_thread() -> str:
+        with ThreadPoolExecutor() as pool:
+            return pool.submit(second).result()
+
+    _, own = bench.start(in_a_thread)
+
+    assert own
+
+
+def _hold(bench: Bench, ready: Path) -> None:
+    def tell() -> str:
+        ready.touch()
+        return "$ sleep 60"
+
+    bench.start(tell)
+
+
+def test_case_crash__the_lock_does_not_outlive_the_process(bench: Bench) -> None:
+    ready = bench.folder / "ready"
+    process = multiprocessing.get_context("fork").Process(target=_hold, args=(bench, ready))
+    process.start()
+    while not ready.exists():
+        assert process.is_alive()
+        process.join(0.05)
+    process.kill()
+    process.join()
+
+    _, own = bench.start(ask("x"))
+
+    assert own

@@ -9,15 +9,23 @@ Each session starts with only the context, skills and rights that its work needs
 
 ## Use
 
+Factory runs on Linux with `/dev/kvm`, and needs `git`, a logged-in [`gh`](https://cli.github.com) and [Claude Code](https://claude.com/claude-code). It is not on PyPI yet:
+
 ```sh
-uv add ontofora-factory
+uv tool install git+https://github.com/ontofora/factory
 ```
 
-```python
-from ontofora_factory import greet
+In a clone of a repository on GitHub, write what you want in `.local/tickets/5-late-fee/ticket.md` ([the format](docs/qms/spec-local-tickets.md)). Then:
 
-greet("Ada")  # "Hello, Ada."
+```sh
+factory start 5 --stage build
 ```
+
+An agent works on it in a new small VM: it can reach the places that packages come from, and has none of your keys. It has the repository's `just setup` and `just ci` to work with, and factory runs `just ci` once more on a clean copy. What you get is a draft pull request, and a handoff on the ticket that says whose turn it is.
+
+Factory uses Claude Code's own login, and stops a session at 100 requests or 60 minutes. Another model or budget goes in `~/.config/factory/config.toml` ([the settings](docs/qms/spec-settings.md)).
+
+So far, factory does the stages `design` and `build`, one ticket at a time. [What it is to become](docs/qms/req-overview.md) says the rest.
 
 ## Work on it
 

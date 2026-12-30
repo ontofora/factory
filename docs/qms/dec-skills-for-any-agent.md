@@ -23,6 +23,6 @@ There are two sorts of "workflow" skills, beside the "domain" skills specific to
 - A project copies them with `npx skills add ontofora/factory --no-lockfile`, for Claude Code and others at once. Without the lock file, an update never overwrites what the project changed, but nothing proposes one either.
 - Factory uses a project's skill if there is one of that name, and its own otherwise.
 - It reads them, `AGENTS.md` and the conventions from the main branch, so that no change loosens its own review.
-- A session sees the skills that its stage names, and those of the project. Others of factory's are hidden.
+- A session is given the skill of its stage. It sees the name and description of each way of working, factory's and the project's, and opens one when it needs it. The other stages are hidden.
 - Skills name no workspace, right or budget: factory adds those.
 - The names of stages start with `stage-`, as `/review` and `/design` exist in other agents, and a number, so that a menu shows them in order.
