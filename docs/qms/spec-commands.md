@@ -18,15 +18,16 @@ because: [req-overview, req-ticket-is-enough]
 
 Who calls `start <ticket>` agrees that it starts. The coordinator asks the person first, as it does for any command that matters. Work that starts by itself needs `factory:ready` (`spec-ticket`).
 
-However it starts, factory sets the ticket to `factory:running` and locks it on the host. A second start of the same ticket is refused. It also refuses when your own clone has commits on the ticket's branch that are not pushed, as it would miss them.
+However it starts, factory sets the ticket to `factory:running` and locks it on the host. A second start of the same ticket is refused. It also refuses when your own clone has something on the ticket's branch that is not committed or not pushed, as it would miss that.
 
 Different tickets can run at the same time, also of one repository, as each has its own branch and workspace. For two at once, start factory twice.
 
 **It prints** one line for each step, with the time: the machine is ready, a commit came out, the checks passed or failed, the work was sent back, the pull request and its link. At the end comes the whole handoff, as it is on the ticket.
 
-- `--verbose` adds each request to the model and each tool call.
 - These lines are [Logfire](https://pydantic.dev/docs/logfire/) events. With a `LOGFIRE_TOKEN` in factory's environment, they also go there, with the whole conversation. Without one, they stay on the host.
 - The exit code is 0 when a session left its handoff, whatever that says, and 1 when it did not start or factory had to write the handoff.
+
+**Ctrl-C** keeps the commits and leaves a handoff, as does closing the terminal. With `nohup`, factory goes on without one.
 
 A piece of work goes like this:
 

@@ -4,7 +4,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from ontofora_factory.pull_requests import GitHub, PullRequest
+from ontofora_factory.git.pull_requests import GitHub, PullRequest
 
 _GH = """#!/bin/sh
 echo "$@" >> "$0.asked"
@@ -46,6 +46,15 @@ def test_spec_session_judged__the_next_text_replaces_it(gh: Path) -> None:
     asked = gh.with_suffix(".asked").read_text()
     assert "pr edit --repo o/r https://example.com/1" in asked
     assert "create" not in asked
+
+
+def test_spec_session_judged__without_a_text_what_people_wrote_stays(gh: Path) -> None:
+    assert GitHub("o/r").write("7-x", "Title", "") == "https://example.com/new"
+    assert "left no text" in gh.with_suffix(".asked").read_text()
+
+    gh.with_suffix(".open").write_text(f"[{_OPEN}]")
+    assert GitHub("o/r").write("7-x", "Title", "") == "https://example.com/1"
+    assert "pr edit" not in gh.with_suffix(".asked").read_text()
 
 
 def test_req_session_ends_clearly__why_github_refused(gh: Path) -> None:

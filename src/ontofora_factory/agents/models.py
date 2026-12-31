@@ -1,4 +1,4 @@
-"""The language model that the settings name."""
+"""The provider and language model that the settings name."""
 
 import inspect
 from contextlib import asynccontextmanager

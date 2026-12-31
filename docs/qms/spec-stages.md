@@ -31,12 +31,13 @@ For every stage holds:
 
 - **Web** means a worker that searches and reads it for the lead. Commands reach only what tools and packages are installed from, which includes `github.com`, without a login.
 - A document that it wrote or altered is a draft, also when it was active before.
+- Only a person changes `.github/workflows/`: GitHub runs it unseen.
 - It leaves alone the settings of checks and the instructions for agents, unless the ticket names them. Factory lists such changes for the person.
 
 ## Background
 
 When `review` finds a fault in the design, `design` drafts a way out, so that the person judges more than a complaint.
 
-Releasing and running a product become stages when we need them; the entire DevOps cycle is the long-term target.
+Releasing and running a product become stages when we need them; all of DevOps is the long-term target.
 
 NOTE: this document is in a good direction but to be iterated on; clarity, simplicity, validated

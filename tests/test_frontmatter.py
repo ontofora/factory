@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from ontofora_factory.frontmatter import join, replace_field, split
+from ontofora_factory.tickets.frontmatter import join, replace_field, split
 
 WORDS = st.text(st.characters(codec="utf-8", exclude_categories=["C", "Z"]), min_size=1)
 FIELDS = st.dictionaries(WORDS, WORDS | st.integers() | st.lists(WORDS))

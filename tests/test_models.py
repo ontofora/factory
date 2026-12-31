@@ -3,7 +3,7 @@
 import pytest
 from pydantic_ai.models.claude_agent import ClaudeAgentModel
 
-from ontofora_factory.models import model_of
+from ontofora_factory.agents.models import model_of
 from ontofora_factory.refusal import RefusedError
 from ontofora_factory.settings import Settings
 

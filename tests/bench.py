@@ -1,6 +1,5 @@
 """A project with a remote, and a factory that works on it without a small VM, a model or GitHub."""
 
-import asyncio
 import shutil
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -13,14 +12,14 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.workspaces import LocalWorkspaceBackend, Workspace
 
-from ontofora_factory.pull_requests import PullRequest, PullRequests
-from ontofora_factory.repository import Repository
+from ontofora_factory.git.pull_requests import PullRequest, PullRequests
+from ontofora_factory.git.repository import Repository
 from ontofora_factory.settings import Settings
 from ontofora_factory.tickets.files import FileTickets
 from ontofora_factory.work import Factory
-lazy from ontofora_factory.git import git
-lazy from ontofora_factory.handoff import Handoff
+lazy from ontofora_factory.git.commands import git
 lazy from ontofora_factory.stages import Stage
+lazy from ontofora_factory.tickets.handoff import Handoff
 
 TICKET = """---
 title: Charge no late fee on holidays
@@ -44,6 +43,15 @@ type Move = str | Callable[[], str]
 """What an agent does next: `$ command`, `@worker task`, or else what it answers."""
 
 
+def _response(move: str) -> ModelResponse:
+    if move.startswith("$ "):
+        return ModelResponse([ToolCallPart("shell", {"command": move[2:]})])
+    if move.startswith("@"):
+        name, task = move[1:].split(" ", 1)
+        return ModelResponse([ToolCallPart("delegate_task", {"agent_name": name, "task": task})])
+    return ModelResponse([TextPart(move)])
+
+
 class Pulls(PullRequests):
     """Pull requests that only this test sees."""
 
@@ -59,7 +67,8 @@ class Pulls(PullRequests):
     def write(self, branch: str, title: str, body: str) -> str:
         if self.refuses:
             raise OSError(self.refuses)
-        self.open[branch] = PullRequest(url=f"https://example.com/{title}", body=body)
+        text = body or (self.open[branch].body if branch in self.open else "No text.")
+        self.open[branch] = PullRequest(url=f"https://example.com/{title}", body=text)
         return self.open[branch].url
 
 
@@ -72,6 +81,8 @@ class Bench:
     pulls: Pulls = field(default_factory=Pulls)
     asked: list[str] = field(default_factory=list)
     """What the lead was asked, each time."""
+    told: list[str] = field(default_factory=list)
+    """The instructions of each agent, in the order in which they came to work."""
     opened: int = 0
     """How many workspaces were made."""
 
@@ -108,19 +119,14 @@ class Bench:
         """One whose lead makes these moves."""
         left = iter(moves)
 
-        def respond(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            if (told := info.instructions or "") not in self.told:
+                self.told.append(told)
             last = messages[-1].parts[-1]
             if last.part_kind == "user-prompt" and "<system>" not in str(last.content):
                 self.asked.append(str(last.content))
-            following = next(left)
-            move = following if isinstance(following, str) else following()
-            if move.startswith("$ "):
-                return ModelResponse([ToolCallPart("shell", {"command": move[2:]})])
-            if move.startswith("@"):
-                name, task = move[1:].split(" ", 1)
-                call = {"agent_name": name, "task": task}
-                return ModelResponse([ToolCallPart("delegate_task", call)])
-            return ModelResponse([TextPart(move)])
+            move = next(left)
+            return _response(move if isinstance(move, str) else move())
 
         async def stream(
             messages: list[ModelMessage], info: AgentInfo
@@ -142,4 +148,4 @@ class Bench:
         )
 
     def start(self, *moves: Move, stage: Stage | None = None) -> tuple[Handoff, bool]:
-        return asyncio.run(self.factory(*moves).start(7, stage))
+        return self.factory(*moves).start(7, stage)

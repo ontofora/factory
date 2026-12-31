@@ -5,7 +5,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from ontofora_factory import frontmatter
+from ontofora_factory.tickets import frontmatter
 lazy from ontofora_factory.stages import Stage
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # In a terminal, these can do anything.
@@ -19,7 +19,9 @@ class Handoff(BaseModel):
     next: Stage | None = None
     person: str = ""
     stage: Stage | None = None
-    commits: str | None = None  # noqa: V107 - for whoever reads the ticket.
+    commits: str | None = None
+    checks: str | None = None
+    pull_request: str | None = None
     session: str | None = None
     requests: int | None = None
     minutes: int | None = None

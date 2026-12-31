@@ -4,7 +4,7 @@ import logfire
 import pytest
 from bench import TICKET, Bench
 
-from ontofora_factory.git import git
+from ontofora_factory.git.commands import git
 
 
 @pytest.fixture

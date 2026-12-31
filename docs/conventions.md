@@ -6,13 +6,7 @@ The rules come from looking back on finished work. One that a check can enforce 
 
 ## Design
 
-These follow John Ousterhout's *A Philosophy of Software Design*.
-
-- A module, be it a function, a class, a file or a package, should hide considerable capability behind a small interface. When its interface is nearly as complex as its implementation, revisit the design.
-- Each design decision is known to one module. When a change has to be made in several places, move what they share into one.
-- Design exceptions away. Where you cannot, handle it inside the module, so that no caller has to know of it.
-- Be consistent: what a reader learned in one place then holds in the next.
-- After a change, the system should look as if it had been designed with that change in mind from the start, not patched.
+The `codebase-design` skill has the rules, after John Ousterhout's *A Philosophy of Software Design*.
 
 ## Names and comments
 

@@ -2,11 +2,12 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-lazy from collections.abc import AsyncGenerator
+lazy from collections.abc import AsyncGenerator, Iterable
 
+import logfire
 from pydantic_ai.workspaces import Workspace, WorkspaceError
 from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend
-from smol import ConnectOptions, Machine, MachineConfig, ResourceSpec
+from smol import ConnectOptions, Machine, MachineConfig, ResourceSpec, SmolError
 
 _LOCAL = ConnectOptions(target="local")
 _LABELS = {"made-by": "ontofora-factory"}
@@ -54,14 +55,14 @@ mise use --quiet --global uv just
 
 
 @asynccontextmanager
-async def small_vm() -> AsyncGenerator[Workspace]:
+async def small_vm(hosts: Iterable[str] = ()) -> AsyncGenerator[Workspace]:
     """A new machine of its own, with an empty folder, that is removed at the end.
 
-    It reaches the places that tools come from, and nothing else: not the host, nor the network
-    around it (`req-workspace-closed`).
+    It reaches the places that tools come from and these hosts, and nothing else: not the host that
+    it runs on, nor the network around it (`req-workspace-closed`).
     """
     resources = ResourceSpec(
-        cpus=4, memory_mb=8192, storage_gb=30, overlay_gb=30, allow_hosts=_HOSTS
+        cpus=4, memory_mb=8192, storage_gb=30, overlay_gb=30, allow_hosts=[*_HOSTS, *hosts]
     )
     config = MachineConfig(
         image=_IMAGE, command=["sleep", "infinity"], labels=_LABELS, resources=resources
@@ -78,7 +79,12 @@ async def small_vm() -> AsyncGenerator[Workspace]:
         await run(workspace, _TOOLS)
         yield workspace
     finally:
-        await asyncio.to_thread(machine.delete)
+        try:
+            await asyncio.to_thread(machine.delete)
+        except SmolError as error:  # The work in it is out by now.
+            logfire.warn(
+                "The machine {id} is left behind: {error}", id=machine.id, error=str(error)
+            )
 
 
 async def set_up(workspace: Workspace) -> None:
@@ -87,7 +93,7 @@ async def set_up(workspace: Workspace) -> None:
     Raises:
         OSError: That failed.
     """
-    await run(workspace, "mise install --quiet && just setup")
+    await run(workspace, "exec 2>&1; mise install --quiet && just setup")
 
 
 async def run(workspace: Workspace, script: str, **env: str) -> str:
@@ -98,7 +104,7 @@ async def run(workspace: Workspace, script: str, **env: str) -> str:
     """
     try:
         result = await workspace.run(["bash", "-euc", script], env=env, timeout=_SECONDS)
-    except WorkspaceError as error:  # Such as too much output, or a script that hangs.
+    except (SmolError, WorkspaceError) as error:  # Such as too much output, or a script that hangs.
         raise OSError(str(error)) from error
     if result.exit_code:
         raise OSError((result.stdout + result.stderr).strip()[-2000:])

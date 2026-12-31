@@ -22,16 +22,13 @@ class Rights:
     skill: str
     web: bool
     """Whether a worker can search and read it."""
-    frozen: tuple[str, ...] = ()
+    frozen: tuple[str, ...]
     """The files that it may not change, as patterns from the root of the repository."""
-    checked: bool = False
-    """Whether the project's checks have to pass before a review."""
 
     @property
     def changes(self) -> str:
-        """What it may change, in words."""
-        frozen = " and ".join(f"`{pattern}`" for pattern in self.frozen)
-        return f"anything but {frozen}" if frozen else "any file"
+        """What it may change, in words (anything but)."""
+        return "anything but " + ", ".join(f"`{pattern}`" for pattern in self.frozen)
 
     def forbidden(self, changed: list[str]) -> list[str]:
         """Those of the changed files that the stage may not change."""
@@ -42,13 +39,15 @@ class Rights:
         ]
 
 
+# GitHub runs these as soon as they are pushed, before a person looked at them.
+_NEVER = (".github/workflows/**",)
+
 # A stage that is not here is done by hand, with its skill, until factory can run it.
 RIGHTS = {
-    Stage.DESIGN: Rights(skill="stage-2-design", web=True),
+    Stage.DESIGN: Rights(skill="stage-2-design", web=True, frozen=_NEVER),
     Stage.BUILD: Rights(
         skill="stage-3-build",
         web=False,
-        frozen=("docs/qms/**", "docs/glossary.md"),
-        checked=True,
+        frozen=(*_NEVER, "docs/qms/**", "docs/glossary.md"),
     ),
 }

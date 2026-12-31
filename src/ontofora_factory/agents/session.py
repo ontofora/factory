@@ -15,16 +15,20 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend, Workspace
 from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.researcher import Researcher
-from pydantic_ai_harness.skills import SkillDefinition, Skills
+from pydantic_ai_harness.skills import Skills
 from pydantic_ai_harness.step_persistence import FileStepStore, StepPersistence
 from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
-from pydantic_ai_harness.wrap_up_at_limits import wrapped_up_by
+from pydantic_ai_harness.wrap_up_at_limits import WrapUpAtLimits, wrapped_up_by
 lazy from pydantic_ai.models import Model
 
 lazy from ontofora_factory.stages import Rights
 
 _OWN_SKILLS = Path(__file__).parent / "skills"
-_PROJECT_SKILLS = (".agents/skills", ".claude/skills")
+_PROJECT_SKILLS = ".agents/skills"
+_HANDOFF = "handoff"
+_PROMPTS = Path(__file__).parent / "prompts"
+_FOR_EVERYONE = (_PROMPTS / "everyone.md").read_text()
+_FOR_LEAD = (_PROMPTS / "lead.md").read_text()
 _MORE = 10
 """The requests, and the minutes, that a repair may take beyond the budget."""
 _WORKER_SHARE = 4
@@ -33,6 +37,25 @@ _WORKER_SHARE = 4
 
 class LeadFailedError(Exception):
     """The lead cannot go on, whatever it is asked. The message says why, for a person."""
+
+
+@dataclass(frozen=True)
+class Assignment:
+    """What a lead has to do, and within which bounds."""
+
+    ticket: int
+    folder: str
+    """Where the ticket is in the workspace."""
+    text: str
+    """Where the lead leaves the text of the pull request, in the workspace."""
+    branch: str
+    rights: Rights
+    main: Path
+    """A copy on the host of the project's main branch, for its skills: nobody agreed to others."""
+    requests: int
+    """To the model, for the lead and its workers together."""
+    minutes: int
+    """Of work, for all of them together."""
 
 
 @dataclass(frozen=True)
@@ -50,9 +73,8 @@ class Lead:
     """The lead of one session. It keeps its memory from one question to the next."""
 
     brief: str
-    """What to ask first: the skill of its stage, as the project or else factory has it."""
-    requests: int
-    minutes: int
+    """What to ask first: the skills of its stage and of the handoff."""
+    _assignment: Assignment
     _agent: Agent[None, str]
     _workspace: Workspace
     _usage: RunUsage = field(default_factory=RunUsage)
@@ -66,8 +88,8 @@ class Lead:
             LeadFailedError: It is no use to ask again.
         """
         more = _MORE if self._messages else 0
-        requests = max(self.requests, self._usage.requests) + more
-        seconds = max(self.minutes * 60 - self._seconds, 0) + more * 60
+        requests = max(self._assignment.requests, self._usage.requests) + more
+        seconds = max(self._assignment.minutes * 60 - self._seconds, 0) + more * 60
         started = time.monotonic()
         with capture_run_messages() as messages:
             try:
@@ -104,15 +126,11 @@ class Lead:
 
 
 @asynccontextmanager
-async def open_lead(  # noqa: PLR0913 - each is a choice of someone else's.
+async def open_lead(
     model: Model,
-    rights: Rights,
     workspace: Workspace,
+    assignment: Assignment,
     *,
-    requests: int,
-    minutes: int,
-    task: str,
-    explain: str,
     after_tool: Callable[[], Awaitable[None]],
     record: Path,
 ) -> AsyncGenerator[Lead]:
@@ -120,19 +138,21 @@ async def open_lead(  # noqa: PLR0913 - each is a choice of someone else's.
 
     Args:
         model: What all of them think with.
-        rights: What the stage may do.
         workspace: Where their tools act. The project is there already.
-        requests: To the model, for all of them together.
-        minutes: Of work, for all of them together.
-        task: What the stage is for, such as `ticket 7`.
-        explain: What an agent has to know to work in factory.
+        assignment: What it has to do.
         after_tool: Called after each tool call of any of them.
         record: The folder for their conversations.
     """
-    project, own, stage = await _skills(workspace, rights.skill)
+    brief, skills = await _skills(assignment)
+    for_everyone = _FOR_EVERYONE.format(
+        folder=assignment.folder, branch=assignment.branch, changes=assignment.rights.changes
+    )
+    for_lead = _FOR_LEAD.format(
+        text=assignment.text, requests=assignment.requests, minutes=assignment.minutes
+    )
 
     store = FileStepStore(record, max_snapshots_per_run=1)
-    share = UsageLimits(request_limit=max(requests // _WORKER_SHARE, 1))
+    share = UsageLimits(request_limit=max(assignment.requests // _WORKER_SHARE, 1))
 
     def shared() -> list[AgentCapability[None]]:
         return [StepPersistence[None](store=store), _calling(after_tool)]
@@ -143,45 +163,54 @@ async def open_lead(  # noqa: PLR0913 - each is a choice of someone else's.
         )
         return SubAgent(agent, usage_limits=share, contain_errors=True, keep_partial_output=True)
 
-    def coder(workers: list[SubAgent[None]]) -> list[AgentCapability[None]]:
+    def coder(told: str, workers: list[SubAgent[None]]) -> list[AgentCapability[None]]:
         return [
             Coder[None](
                 autonomy="max",
-                instructions=explain,
+                instructions=told,
                 skills=False,  # It would drop its own once there are others.
                 sub_agents=SubAgents(agents=workers) if workers else False,
             ),
-            project,
-            own,
+            skills,
         ]
 
-    workers = [worker("coder", "Does a part of the work in the same files", *coder([]))]
-    if rights.web:
+    workers = [
+        worker("coder", "Does a part of the work in the same files", *coder(for_everyone, []))
+    ]
+    if assignment.rights.web:
         purpose = "Searches and reads the web, and reports with links to its sources"
-        workers.append(worker("researcher", purpose, Researcher[None](sub_agents=())))
-    agent = Agent[None, str](model, name="lead", capabilities=[*coder(workers), *shared()])
+        # Coder has the second of its own: with its last request, it still reports.
+        abilities = Researcher[None](sub_agents=()), WrapUpAtLimits[None]()
+        workers.append(worker("researcher", purpose, *abilities))
+    told = f"{for_everyone}\n{for_lead}"
+    agent = Agent[None, str](model, name="lead", capabilities=[*coder(told, workers), *shared()])
     async with (
         model
     ):  # Claude Code keeps running, and its cache with it, from one question to the next.
-        yield Lead(stage.render(task), requests, minutes, agent, workspace)
+        yield Lead(brief, assignment, agent, workspace)
 
 
-async def _skills(
-    workspace: Workspace, stage: str
-) -> tuple[Skills[None], Skills[None], SkillDefinition]:
-    """The project's skills, those of factory's that it has no version of, and that of the stage."""
-    here = LocalWorkspaceBackend(_OWN_SKILLS)
-    theirs = (
-        await Skills[None](_PROJECT_SKILLS, duplicate_names="keep_first").load(workspace)
-    ).skills
-    ours = (await Skills[None](".", workspace=here).load()).skills
-    stages = [skill.name for skill in ours if skill.name.startswith("stage-")]
-    project = Skills[None](
-        _PROJECT_SKILLS, duplicate_names="keep_first", exclude=stages, unknown_names="skip"
+async def _skills(assignment: Assignment) -> tuple[str, Skills[None]]:
+    """What the lead is asked first, and the skills that all can open.
+
+    Those are the project's own, and of factory's only what the stage or `lead.md` names.
+    Where both have one of the same name, the project's counts.
+    """
+    here = LocalWorkspaceBackend(assignment.main)
+    folders = (_PROJECT_SKILLS, _OWN_SKILLS)
+    catalog = await Skills[None](folders, workspace=here, duplicate_names="keep_first").load()
+    found = {skill.name: skill for skill in catalog.skills}
+    stage, handoff = found[assignment.rights.skill], found[_HANDOFF]
+    own = {folder.name for folder in _OWN_SKILLS.iterdir() if folder.name in found}
+    named = {name for name in own if f"`{name}`" in stage.body + _FOR_LEAD}
+    others = Skills[None](
+        folders,
+        workspace=here,
+        duplicate_names="keep_first",
+        exclude=own - named | {_HANDOFF},  # That one is part of the question.
+        read_files=True,
     )
-    taken = [*stages, *(skill.name for skill in theirs)]
-    own = Skills[None](".", workspace=here, exclude=taken, unknown_names="skip", read_files=True)
-    return project, own, next(skill for skill in [*theirs, *ours] if skill.name == stage)
+    return f"{stage.render(f'ticket {assignment.ticket}')}\n\n{handoff.render()}", others
 
 
 def _calling(after_tool: Callable[[], Awaitable[None]]) -> Hooks[None]:

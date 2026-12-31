@@ -18,6 +18,8 @@ class Settings(BaseModel):
     base_url: str | None = None
     requests: PositiveInt = 100
     minutes: PositiveInt = 60
+    hosts: tuple[str, ...] = ()
+    """What a session may reach beside factory's own list, each with its subdomains."""
 
 
 def read_settings() -> Settings:

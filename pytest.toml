@@ -6,6 +6,7 @@ addopts = [
     "--import-mode=importlib",
     "-ra",
     "--disable-plugin-autoload", # Opt in with -p: a plugin that loads itself can hang mutmut.
+    "-p", "logfire.testing",
     "-p", "pytest_cov",
     "-p", "pytest_randomly", # Any order: no test leans on another. A failure names its seed.
 ]

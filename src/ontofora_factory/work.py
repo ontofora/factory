@@ -1,32 +1,31 @@
 """One ticket through a session, from lock to handoff: the only place that knows the order."""
 
 import asyncio
-import fcntl
 import json
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import cached_property
 from importlib.metadata import version
 from pathlib import Path
-lazy from collections.abc import Generator
+from tempfile import TemporaryDirectory
 
 import logfire
 from pydantic_ai.workspaces import Workspace, WorkspaceError
 lazy from pydantic_ai.models import Model
 
-from ontofora_factory.handoff import Handoff, read_handoff
+from ontofora_factory.agents.session import Assignment, Lead, LeadFailedError, open_lead
 from ontofora_factory.judge import Judge, OpenWorkspace
+from ontofora_factory.process import locked, stoppable
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.session import Lead, LeadFailedError, open_lead
 from ontofora_factory.stages import RIGHTS, Rights, Stage
 from ontofora_factory.tickets import THREAD, State, Ticket, Tickets
+from ontofora_factory.tickets.handoff import Handoff, read_handoff
 from ontofora_factory.workspace import run, set_up
-lazy from ontofora_factory.pull_requests import PullRequests
-lazy from ontofora_factory.repository import Branch, Repository
+lazy from ontofora_factory.git.pull_requests import PullRequests
+lazy from ontofora_factory.git.repository import Branch, Repository
 lazy from ontofora_factory.settings import Settings
 
 _REPAIRS = 2
-_EXPLAIN = (Path(__file__).parent / "lead.md").read_text()
 
 
 @dataclass(frozen=True)
@@ -42,34 +41,43 @@ class Factory:
     state: Path
     """The folder for its locks and records."""
 
-    async def start(self, number: int, stage: Stage | None = None) -> tuple[Handoff, bool]:
+    def start(self, number: int, stage: Stage | None = None) -> tuple[Handoff, bool]:
         """Do one stage of a ticket. Gives the handoff, and whether it is the lead's own.
 
         Raises:
             RefusedError: It did not start.
         """
-        with _locked(self.state / "locks" / str(number), number):
-            ticket = self.tickets.read(number)
-            stage = stage or ticket.stage
-            if stage is None:
-                message = f"ticket {number} is in no stage: pick one with --stage, {_names()}"
-                raise RefusedError(message)
-            if stage not in RIGHTS:
-                message = f"factory cannot do `{stage}` yet, only {_names()}: do it by hand"
-                raise RefusedError(message)
-            name = self._next_session(number)
-            branch = self.repository.branch(number, ticket.name, name)
-            (self.state / "sessions" / name).mkdir(parents=True)
-            session = _Session(self, ticket, stage, RIGHTS[stage], branch, name)
-            self.tickets.mark(number, State.RUNNING, stage)
-            logfire.notice(
-                "Ticket {number}, {title}: {stage}, session {session}",
-                number=number,
-                title=ticket.title,
-                stage=stage,
-                session=name,
-            )
-            return await session.run()
+        try:
+            with locked(self.state / "locks" / str(number), wait=False):
+                session = self._session(number, stage)
+                with logfire.span(
+                    "Ticket {number}, {title}: {stage}, session {session}",
+                    _level="notice",
+                    number=number,
+                    title=session.ticket.title,
+                    stage=session.stage,
+                    session=session.name,
+                ):
+                    # Until here, Ctrl-C ends factory at once, also while git waits for an answer.
+                    return asyncio.run(stoppable(session.run()))
+        except BlockingIOError as error:
+            message = f"a session is working on ticket {number}"
+            raise RefusedError(message) from error
+
+    def _session(self, number: int, stage: Stage | None) -> _Session:
+        """The next session of a ticket, with its branch up to date. The ticket is unmarked."""
+        ticket = self.tickets.read(number)
+        stage = stage or ticket.stage
+        if stage is None:
+            message = f"ticket {number} is in no stage: pick one with --stage, {_names()}"
+            raise RefusedError(message)
+        if stage not in RIGHTS:
+            message = f"factory cannot do `{stage}` yet, only {_names()}: do it by hand"
+            raise RefusedError(message)
+        name = self._next_session(number)
+        branch = self.repository.branch(number, ticket.name, name)
+        (self.state / "sessions" / name).mkdir(parents=True)
+        return _Session(self, ticket, stage, RIGHTS[stage], branch, name)
 
     def _next_session(self, number: int) -> str:
         folders = (self.state / "sessions").glob(f"{number}-*")
@@ -107,7 +115,7 @@ class _Session:
 
     async def run(self) -> tuple[Handoff, bool]:
         """Work, then leave a handoff on the ticket, whatever happened."""
-        self._record(None)
+        self.factory.tickets.mark(self.ticket.number, State.RUNNING, self.stage)
         try:
             wrong = await self._work()
         except asyncio.CancelledError:
@@ -126,37 +134,43 @@ class _Session:
 
     async def _work(self) -> str:
         """Have the lead do it. Gives what is still wrong at the end, if anything."""
-        factory = self.factory
-        settings = factory.settings
-        async with factory.open_workspace() as workspace:
-            await self._prepare(workspace)
-            logfire.notice("The workspace is ready")
-            explain = _EXPLAIN.format(
-                folder=self._folder,
-                text=self._text,
-                branch=self.branch.name,
-                changes=self.rights.changes,
-                requests=settings.requests,
-                minutes=settings.minutes,
-            )
-            try:
-                async with open_lead(
-                    factory.model,
-                    self.rights,
-                    workspace,
-                    requests=settings.requests,
-                    minutes=settings.minutes,
-                    task=f"ticket {self.ticket.number}",
-                    explain=explain,
-                    after_tool=lambda: self._keep(workspace),
-                    record=self._records / "conversations",
-                ) as self._lead:
-                    return await self._ask(self._lead, workspace)
-            finally:
-                await self._keep(workspace)
-                with suppress(OSError, WorkspaceError):
-                    text = await workspace.read_bytes(self._text)
-                    self._pull_request_text = text.decode(errors="replace")
+        self._record(None)
+        with TemporaryDirectory(dir=self._records) as main:
+            self.branch.export(Path(main))
+            async with self.factory.open_workspace() as workspace:
+                await self._prepare(workspace)
+                logfire.notice("The workspace is ready")
+                try:
+                    return await self._lead_on(workspace, Path(main))
+                except BaseException:
+                    # Only now: after the judge has looked, a new commit would pass as judged.
+                    await self._keep(workspace)
+                    raise
+                finally:
+                    with suppress(OSError, WorkspaceError):
+                        text = await workspace.read_bytes(self._text)
+                        self._pull_request_text = text.decode(errors="replace")
+
+    async def _lead_on(self, workspace: Workspace, main: Path) -> str:
+        settings = self.factory.settings
+        assignment = Assignment(
+            ticket=self.ticket.number,
+            folder=self._folder,
+            text=self._text,
+            branch=self.branch.name,
+            rights=self.rights,
+            main=main,
+            requests=settings.requests,
+            minutes=settings.minutes,
+        )
+        async with open_lead(
+            self.factory.model,
+            workspace,
+            assignment,
+            after_tool=lambda: self._keep(workspace),
+            record=self._records / "conversations",
+        ) as self._lead:
+            return await self._ask(self._lead, workspace)
 
     async def _prepare(self, workspace: Workspace) -> None:
         await self.branch.put(workspace)
@@ -213,13 +227,15 @@ class _Session:
             person="see why the session ended, then start it again",
             text="Factory wrote this, as the lead left no handoff.",
         )
+        # The last three come with `_publish`, and are never what the lead says.
         facts: dict[str, object] = {"stage": self.stage, "session": self.name}
+        facts |= dict.fromkeys(("commits", "checks", "pull_request"))
         if wrong:
             facts["next"] = self.stage
             facts["person"] = handoff.person or "see what is still wrong, then start it again"
             facts["text"] = f"{handoff.text.strip()}\n\n## What factory found\n\n{wrong}\n"
-        if self.branch.head != self.branch.start:
-            facts["commits"] = f"{self.branch.start[:7]}..{self.branch.head[:7]}"
+        elif handoff.next is not None and not handoff.person:
+            facts["person"] = _to_go_on(self.stage, handoff.next)
         if self._lead:
             facts |= zip(("requests", "minutes", "cost"), self._lead.spent, strict=True)
         return handoff.model_copy(update=facts)
@@ -230,32 +246,41 @@ class _Session:
             return  # Nobody worked on it.
         branch = self.branch
         try:
+            if branch.head != branch.start:
+                handoff.commits = f"{branch.start[:7]}..{branch.head[:7]}"
+            if branch.head != branch.start or self._judge.checks != "not run":
+                handoff.checks = self._judge.checks
             problem = self._judge.overstepped()
             if not problem:
                 branch.push()
             if not problem and branch.differs():
-                text = self._pull_request_text or "The session left no text for this.\n"
-                url = self.factory.pull_requests.write(branch.name, self.ticket.title, text)
-                logfire.notice("Pull request: {url}", url=url)
-        except OSError as error:
-            problem = f"GitHub refused: {error}"
+                handoff.pull_request = self.factory.pull_requests.write(
+                    branch.name, self.ticket.title, self._pull_request_text
+                )
+                logfire.notice("Pull request: {url}", url=handoff.pull_request)
+        except Exception as error:  # noqa: BLE001 - the handoff still has to get on the ticket.
+            problem = f"Publishing failed: {error}"
         if problem:
+            why = "" if problem in handoff.text else f"{problem}\n\n"
             handoff.person = handoff.person or "see why the commits were not published"
             handoff.text = (
-                f"{handoff.text.strip()}\n\n## Not published\n\n{problem}\n\n"
+                f"{handoff.text.strip()}\n\n## Not published\n\n{why}"
                 f"The commits are in factory's clone:\n\n"
                 f"```sh\ngit fetch {branch.clone} {branch.ref}\n```\n"
             )
 
     def _leave(self, handoff: Handoff) -> None:
-        """Put the handoff on the ticket, and the facts in the record."""
-        self._record(handoff)
-        number = self.ticket.number
-        try:
-            self.factory.tickets.comment(number, handoff.markdown())
-            self.factory.tickets.mark(number, State.WAITING, handoff.next)
-        except (OSError, RefusedError) as error:  # Someone changed it meanwhile.
-            logfire.error("The ticket is not up to date: {error}", error=str(error))
+        """Put the handoff on the ticket, and the facts in the record: each, if another fails."""
+        tickets, number = self.factory.tickets, self.ticket.number
+        for step in (
+            lambda: tickets.comment(number, handoff.markdown()),
+            lambda: tickets.mark(number, State.WAITING, handoff.next),
+            lambda: self._record(handoff),
+        ):
+            try:
+                step()
+            except Exception as error:  # noqa: BLE001 - such as a full disk, or a ticket that is gone.
+                logfire.error("Not all of the session is kept: {error}", error=str(error))
 
     @property
     def _records(self) -> Path:
@@ -267,6 +292,7 @@ class _Session:
             "ticket": self.ticket.number,
             "stage": self.stage,
             "branch": self.branch.name,
+            "main": self.branch.base,  # The project's skills are as they are there.
             "start": self.branch.start,
             "head": self.branch.head,
             "model": self.factory.settings.model,
@@ -276,18 +302,13 @@ class _Session:
         (self._records / "session.json").write_text(json.dumps(facts, indent=2))
 
 
-@contextmanager
-def _locked(file: Path, number: int) -> Generator[None]:
-    """Hold the lock on a ticket. It ends with the process, so a crash leaves none."""
-    file.parent.mkdir(exist_ok=True)
-    with file.open("w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            message = f"a session is working on ticket {number}"
-            raise RefusedError(message) from error
-        yield
-
-
 def _names() -> str:
     return " or ".join(f"`{stage}`" for stage in RIGHTS)
+
+
+def _to_go_on(stage: Stage, following: Stage) -> str:
+    """What a person does when the lead asks nothing of them, as no stage follows by itself yet."""
+    agree = "agree to the design, then " if stage is Stage.DESIGN else ""
+    if following in RIGHTS:
+        return f"{agree}start `{following}`"
+    return f"{agree}do the `{following}` by hand, as factory cannot do that yet"

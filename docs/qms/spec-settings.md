@@ -14,6 +14,7 @@ repositories = ["owner/name", "~/code/other"] # tickets as GitHub issues, or as 
 model = "claude-agent:claude-opus-5-6"
 requests = 100 # to the model, in one session
 minutes = 60   # for one session
+hosts = ["go.dev", "golang.org"] # what sessions may reach too, each with its subdomains
 cost = 20      # dollars a day, for all sessions together
 waiting = 5    # tickets that wait for a person, before no other starts
 
@@ -21,6 +22,7 @@ waiting = 5    # tickets that wait for a person, before no other starts
 model = "claude-agent:claude-sonnet-5-6"
 ```
 
+- Factory refuses a setting that it does not know. So far it knows `model`, `base_url`, `requests`, `minutes` and `hosts`.
 - Only the host decides on these, so that no project or agent raises its own.
 - `claude-agent` is [Claude Code with your own login](https://pydantic.dev/docs/ai/models/claude-agent/). Any other model of PydanticAI works too, such as `zai:glm-5.4`, and `base_url` is for a provider at another address than its usual one. For all, the cost is what the provider's API charges for the tokens.
 - With its last request, a lead gives its handoff, and the ticket waits for a person. Workers get a smaller part of the budget. When one still uses up the last of it, factory asks the lead for its handoff, as a repair.
@@ -28,7 +30,8 @@ model = "claude-agent:claude-sonnet-5-6"
 - A project's setup or checks are stopped after half an hour, as they then hang.
 - When no handoff comes, such as at a limit of a plan, factory writes it.
 - `requests` and `minutes` bound one session. `cost` bounds a day: factory adds up the records of that day's sessions, before each start. It holds for every start, `waiting` only for work that starts by itself.
-- Keys come from factory's own environment, which no session gets.
+- `hosts` adds to factory's own list, of where most tools and packages come from (`dec-sessions-in-small-vms`).
+- Keys come from factory's own environment, which no session gets. It reads no `.env`, as that belongs to the project: `uv run --env-file` does.
 
 ## Background
 

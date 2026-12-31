@@ -5,11 +5,10 @@ from datetime import UTC, datetime
 from typing import override
 lazy from pathlib import Path
 
-from ontofora_factory import frontmatter
-from ontofora_factory.git import git
+from ontofora_factory.git.commands import git
 from ontofora_factory.refusal import RefusedError
 from ontofora_factory.stages import Stage
-from ontofora_factory.tickets import THREAD, State, Ticket, Tickets
+from ontofora_factory.tickets import THREAD, State, Ticket, Tickets, frontmatter
 
 _STAGE = "factory:stage:"
 _READY = "factory:ready"

@@ -24,7 +24,8 @@ blocked_by: [5, "owner/other#2"]
 ```
 
 - The fields have the names and meaning of GitHub's, so that a ticket can move there.
-- A comment opens with `author` and `created`, and one about a line of the change with `path` and `line` too. A handoff has its own fields beside them (`spec-handoff`).
+- To answer a handoff, write the next file in `comments/`.
+- A comment of an agent opens with `author` and `created`, and one about a line of the change with `path` and `line` too. A handoff has its own fields beside them (`spec-handoff`).
 - They are in one clone, on the host. A workspace gets a copy, of which nothing comes back but the text of the pull request, `pull-request.md`, which the lead writes beside `ticket.md`. It is kept in the pull request only: the next session finds it in the same place, as people left it there.
 - Who can write in the folder is trusted: a file does not show who set a label.
 

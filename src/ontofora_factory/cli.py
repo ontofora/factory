@@ -1,31 +1,26 @@
 """The `factory` command: puts together what a command needs, and prints what comes of it."""
 
-import asyncio
 import logging
-import os
-import signal
 import sys
+from functools import partial
 from importlib.metadata import version
 from io import TextIOWrapper
 from pathlib import Path
 from typing import Annotated
-lazy from collections.abc import Awaitable
 
 import logfire
 import pydantic_ai
 import typer
 
-from ontofora_factory.models import model_of
-from ontofora_factory.pull_requests import GitHub
+from ontofora_factory.agents.models import model_of
+from ontofora_factory.git.pull_requests import GitHub
+from ontofora_factory.git.repository import Repository, name_of, root_of
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.repository import Repository, name_of, root_of
 from ontofora_factory.settings import read_settings, state_folder
 from ontofora_factory.tickets.files import FileTickets
 from ontofora_factory.work import Factory
 from ontofora_factory.workspace import small_vm
 lazy from ontofora_factory.stages import Stage
-
-_STOPS = (signal.SIGINT, signal.SIGTERM)
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -62,36 +57,16 @@ def start(
     stage: Annotated[
         Stage | None, typer.Option(help="Another stage than the one the ticket is in.")
     ] = None,
-    verbose: Annotated[
-        bool, typer.Option("--verbose", help="Show each model request and tool call.")
-    ] = False,
 ) -> None:
     """Work on a ticket until it is a person's turn. Exit code 1 when no lead left a handoff."""
-    _show_events(verbose=verbose)
+    _show_events()
     try:
-        handoff, own = asyncio.run(_stoppable(_factory().start(ticket, stage)))
+        handoff, own = _factory().start(ticket, stage)
     except RefusedError as error:
         typer.echo(f"factory: {error}", err=True)
         raise typer.Exit(1) from error
     typer.echo(f"\n{handoff.markdown()}", nl=False)
     raise typer.Exit(0 if own else 1)
-
-
-async def _stoppable[T](work: Awaitable[T]) -> T:
-    """Do it, and cancel it at the first Ctrl-C only: a second would stop the tidying up."""
-    loop = asyncio.get_running_loop()
-    task = asyncio.current_task()
-
-    def stop() -> None:
-        for one in _STOPS:
-            loop.add_signal_handler(one, lambda: None)
-        logfire.notice("Stopping: the commits are kept, which takes a moment")
-        if task:
-            task.cancel()
-
-    for one in _STOPS:
-        loop.add_signal_handler(one, stop)
-    return await work
 
 
 def _kept(match: logfire.ScrubMatch) -> object:
@@ -111,19 +86,21 @@ def _factory() -> Factory:
         tickets=FileTickets(clone),
         repository=Repository(state / "clone.git", clone),
         pull_requests=GitHub(name),
-        open_workspace=small_vm,
+        open_workspace=partial(small_vm, settings.hosts),
         state=state,
     )
 
 
-def _show_events(*, verbose: bool) -> None:
+def _show_events() -> None:
     """Print each event of a session on a line. Only with a `LOGFIRE_TOKEN` do they go elsewhere."""
     if isinstance(sys.stdout, TextIOWrapper):
         sys.stdout.reconfigure(line_buffering=True)  # Also in a file or pipe, one follows it live.
     pydantic_ai.BANNER_ENABLED = False  # noqa: V101 # ty: ignore[invalid-assignment] - PydanticAI reads it.
     logfire.configure(
-        send_to_logfire=bool(os.environ.get("LOGFIRE_TOKEN")),
-        data_dir="/nonexistent",  # A project could have a `.logfire/`, which would send them there.
+        send_to_logfire="if-token-present",
+        # Else the project's `pyproject.toml` and `.logfire/` say where they go, and the token.
+        config_dir="/nonexistent",
+        data_dir="/nonexistent",
         service_name="factory",
         inspect_arguments=False,  # Else it reads our source for each line, changed or not.
         scrubbing=logfire.ScrubbingOptions(callback=_kept),
@@ -131,7 +108,7 @@ def _show_events(*, verbose: bool) -> None:
             span_style="simple",
             include_tags=False,
             show_project_link=False,
-            min_log_level="info" if verbose else "notice",
+            min_log_level="notice",
         ),
     )
     logfire.instrument_pydantic_ai()

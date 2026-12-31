@@ -1,9 +1,12 @@
 """The pull requests of a repository on GitHub, with the `gh` login of whoever started factory."""
 
 import json
-import subprocess
 from dataclasses import dataclass
 from typing import Protocol, override
+
+from ontofora_factory.git.commands import gh
+
+_NO_TEXT = "The session left no text for this."
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,8 @@ class PullRequests(Protocol):
 
     def write(self, branch: str, title: str, body: str) -> str:
         """Open one as a draft, or replace the text of the one that is open. Gives its address.
+
+        Without a body, one that is open keeps the text that it has.
 
         Raises:
             OSError: It was refused, or there is no connection or login.
@@ -53,21 +58,12 @@ class GitHub(PullRequests):
     def write(self, branch: str, title: str, body: str) -> str:
         """Create or edit it."""
         there = self.find(branch)
-        if there:
+        if there and body:
             self._gh("edit", there.url, "--body-file", "-", text=body)
+        if there:
             return there.url
         options = ("--draft", "--head", branch, "--title", title, "--body-file", "-")
-        return self._gh("create", *options, text=body).splitlines()[-1]
+        return self._gh("create", *options, text=body or _NO_TEXT).splitlines()[-1]
 
     def _gh(self, command: str, *arguments: str, text: str = "") -> str:
-        result = subprocess.run(  # noqa: S603 - no shell reads the arguments.
-            ["gh", "pr", command, "--repo", self.repository, *arguments],  # noqa: S607 - as with git.
-            capture_output=True,
-            check=False,
-            input=text,
-            text=True,
-            start_new_session=True,  # As with git.
-        )
-        if result.returncode:
-            raise OSError(result.stderr.strip())
-        return result.stdout.strip()
+        return gh("pr", command, "--repo", self.repository, *arguments, text=text)

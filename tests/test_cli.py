@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 
 from ontofora_factory import cli
 from ontofora_factory.cli import app
-from ontofora_factory.git import git
+from ontofora_factory.git.commands import git
 from ontofora_factory.settings import Settings, read_settings
 
 
@@ -61,7 +61,8 @@ def test_spec_commands__a_second_ctrl_c_changes_nothing(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def interrupt() -> str:
-        os.kill(os.getpid(), signal.SIGINT)
+        for _ in range(2):  # Also when both come at once.
+            os.kill(os.getpid(), signal.SIGINT)
         return "$ sleep 10"
 
     def write(*_: str) -> str:
@@ -73,7 +74,7 @@ def test_spec_commands__a_second_ctrl_c_changes_nothing(
 
     result = CliRunner().invoke(app, ["start", "7"])
 
-    assert "Stopping" in result.stdout
+    assert result.stdout.count("Stopping") == 1
     assert "It was stopped." in result.stdout
     assert "factory:waiting" in (bench.ticket / "ticket.md").read_text()
 
@@ -104,8 +105,18 @@ def test_spec_commands__in_a_clone_without_the_ticket(
     assert git(bench.clone, "status", "--short") == ""
 
 
+def test_req_workspace_closed__a_project_does_not_configure_factory(bench: Bench) -> None:
+    (bench.folder / "pyproject.toml").write_text('[tool.logfire]\nmin_level = "fatal"\n')
+    script = "import ontofora_factory.cli as c, logfire; c._show_events(); logfire.notice('Done')"
+
+    command = [sys.executable, "-c", script]
+    shown = subprocess.check_output(command, cwd=bench.folder)  # noqa: S603 - our own script.
+
+    assert b"Done" in shown
+
+
 def test_spec_commands__a_step_is_shown_when_it_is_done(bench: Bench) -> None:
-    script = "import ontofora_factory.cli as c, logfire, os; c._show_events(verbose=False); "
+    script = "import ontofora_factory.cli as c, logfire, os; c._show_events(); "
     script += "logfire.notice('Done'); os._exit(0)"  # It ends without writing what is held back.
 
     command = [sys.executable, "-c", script]

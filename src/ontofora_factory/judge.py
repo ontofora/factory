@@ -2,21 +2,21 @@
 
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import logfire
 from pydantic_ai.workspaces import Workspace
 
 from ontofora_factory.stages import Stage
 from ontofora_factory.workspace import run, set_up
-lazy from ontofora_factory.handoff import Handoff
-lazy from ontofora_factory.repository import Branch
+lazy from ontofora_factory.git.repository import Branch
 lazy from ontofora_factory.stages import Rights
+lazy from ontofora_factory.tickets.handoff import Handoff
 
 type OpenWorkspace = Callable[[], AbstractAsyncContextManager[Workspace]]
 
 
-@dataclass(frozen=True)
+@dataclass
 class Judge:
     """Says what is wrong with the work on a branch, for the lead to put right, or nothing."""
 
@@ -25,6 +25,15 @@ class Judge:
     text: str
     """Where the lead leaves the text of the pull request, in its workspace."""
     open_workspace: OpenWorkspace
+    _passed: dict[str, bool] = field(default_factory=dict)
+    """Whether the project's checks passed, for each commit that they ran on."""
+
+    @property
+    def checks(self) -> str:
+        """What came of the project's checks on the last commit."""
+        return {None: "not run", True: "passed", False: "failed"}[
+            self._passed.get(self.branch.head)
+        ]
 
     async def wrong(self, workspace: Workspace, handoff: Handoff) -> str:
         """The first thing that is wrong. What takes longest to find out comes last."""
@@ -62,16 +71,18 @@ class Judge:
 
     async def _failed_checks(self, handoff: Handoff) -> str:
         """What the project's checks say on a clean copy, if they matter for what comes next."""
-        if not self.rights.checked or handoff.next != Stage.REVIEW:
+        if handoff.next != Stage.REVIEW:
             return ""
         logfire.notice("The checks run on a clean copy")
         async with self.open_workspace() as clean:
             await self.branch.put(clean)
             try:
                 await set_up(clean)
-                await run(clean, "just ci")
+                await run(clean, "just ci 2>&1")
             except OSError as error:
+                self._passed[self.branch.head] = False
                 logfire.notice("The checks failed")
                 return f"The project's checks fail on a clean copy of your commits:\n\n{error}"
+        self._passed[self.branch.head] = True
         logfire.notice("The checks passed")
         return ""

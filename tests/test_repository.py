@@ -6,9 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from bench import DONE, WORK, Bench
 
-from ontofora_factory.git import git
+from ontofora_factory.git.commands import git
+from ontofora_factory.git.repository import name_of, root_of
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.repository import name_of, root_of
 from ontofora_factory.workspace import run
 
 
@@ -86,3 +86,34 @@ def test_dec_people_merge__a_tag_of_an_agent_stays_in_its_workspace(bench: Bench
     bench.start(f"$ {WORK} && git tag -am x v9.9.9", DONE)
 
     assert git(bench.state / "clone.git", "tag") == ""
+
+
+def test_dec_skills_for_any_agent__all_files_of_main_but_links_that_lead_out(bench: Bench) -> None:
+    (bench.clone / ".gitattributes").write_text("docs export-ignore\n")
+    (bench.clone / "inside").symlink_to("docs/qms")
+    (bench.clone / "outside").symlink_to("/etc")
+    git(bench.clone, "add", ".gitattributes", "inside", "outside")
+    git(bench.clone, "commit", "-qm", "test: links")
+    git(bench.clone, "push", "-q")
+    folder = bench.folder / "main"
+    folder.mkdir()
+
+    bench.factory().repository.branch(7, "7-late-fee", "7-1").export(folder)
+
+    assert (folder / "inside/old.md").read_text() == "Agreed.\n"
+    assert sorted(file.name for file in folder.iterdir()) == [
+        ".gitattributes",
+        "docs",
+        "fee.txt",
+        "inside",
+        "justfile",
+    ]
+
+
+def test_req_session_ends_clearly__git_that_gets_no_answer(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontofora_factory.git.commands._SECONDS", 0.2)
+
+    with pytest.raises(OSError, match="no answer"):
+        git(bench.clone, "-c", "alias.wait=!sleep 5", "wait")
