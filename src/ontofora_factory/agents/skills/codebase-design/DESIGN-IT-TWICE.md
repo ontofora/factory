@@ -1,44 +1,38 @@
 # Design It Twice
 
-When the user wants to explore alternative interfaces for a chosen deepening candidate, use this parallel sub-agent pattern. Based on "Design It Twice" (Ousterhout): your first idea is unlikely to be the best.
+The first design is unlikely to be the best (Ousterhout). For an interface that is hard to undo, compare designs that differ **radically**. Uses the vocabulary in [SKILL.md](SKILL.md).
 
-Uses the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**, **leverage**.
+## 1. Frame the problem
 
-## Process
+Write down:
 
-### 1. Frame the problem space
+- what any design has to satisfy, and what is already decided;
+- the calls that it has to serve: real ones from the code, or from the ticket;
+- the dependencies, and their kind (see [DEEPENING.md](DEEPENING.md)).
 
-Before spawning sub-agents, write a user-facing explanation of the problem space for the chosen candidate:
+When a person is there, show them this and go on. They can correct it while you work.
 
-- The constraints any new interface would need to satisfy
-- The dependencies it would rely on, and which category they fall into (see [DEEPENING.md](DEEPENING.md))
-- A rough illustrative code sketch to ground the constraints, not a proposal, just a way to make the constraints concrete
+## 2. Make the designs
 
-Show this to the user, then immediately proceed to Step 2. The user reads and thinks while the sub-agents work in parallel.
+Make at least three, each under another constraint:
 
-### 2. Spawn sub-agents
+- **Smallest interface**: one to three entry points, with the most behaviour behind each.
+- **Most common caller**: the default case is trivial, and the rare one is possible.
+- **Another cut**: divide the work by other knowledge than the first idea does, or let an existing module take it on.
+- **Ports and adapters**, when dependencies are remote.
 
-Spawn 3+ sub-agents in parallel, each with a fresh context window. Each must produce a **radically different** interface for the deepened module.
+Let a sub-agent with a fresh context make each one, in parallel, so that they do not grow alike. Give each the frame, its constraint, the files to read, the vocabulary and the project's glossary, but not the other designs. Without sub-agents, finish one before you start the next.
 
-Prompt each sub-agent with a separate technical brief (file paths, coupling details, dependency category from [DEEPENING.md](DEEPENING.md), what sits behind the seam). The brief is independent of the user-facing problem-space explanation in Step 1. Give each agent a different design constraint:
+Each design gives:
 
-- Agent 1: "Minimize the interface: aim for 1–3 entry points max. Maximise leverage per entry point."
-- Agent 2: "Maximise flexibility: support many use cases and extension."
-- Agent 3: "Optimise for the most common caller: make the default case trivial."
-- Agent 4 (if applicable): "Design around ports & adapters for cross-seam dependencies."
+1. The interface: types and functions, with invariants, order and errors
+2. The calls from the frame, written out against it
+3. What it hides
+4. Its dependencies and adapters
+5. Where it is weak
 
-Include both [SKILL.md](SKILL.md) vocabulary and the project's glossary in the brief so each sub-agent names things consistently with the architecture language and the project's domain language.
+## 3. Choose
 
-Each sub-agent outputs:
+Compare them, and what is there now, by what callers have to write and know. Then by **depth**, **locality** (try the next likely change on each) and where the **seam** is.
 
-1. Interface (types, methods, params, plus invariants, ordering, error modes)
-2. Usage example showing how callers use it
-3. What the implementation hides behind the seam
-4. Dependency strategy and adapters (see [DEEPENING.md](DEEPENING.md))
-5. Trade-offs: where leverage is high, where it's thin
-
-### 3. Present and compare
-
-Present designs sequentially so the user can absorb each one, then compare them in prose. Contrast by **depth** (leverage at the interface), **locality** (where change concentrates), and **seam placement**.
-
-After comparing, give your own recommendation: which design you think is strongest and why. If elements from different designs would combine well, propose a hybrid. Be opinionated: the user wants a strong read, not a menu.
+Recommend one, and say why. Take over what is better in another design only where it fits: a mix of all is usually worse than each.
