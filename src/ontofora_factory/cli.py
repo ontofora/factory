@@ -2,25 +2,26 @@
 
 import logging
 import sys
+import warnings
 from functools import partial
 from importlib.metadata import version
 from io import TextIOWrapper
 from pathlib import Path
 from typing import Annotated
 
-import logfire
-import pydantic_ai
 import typer
+lazy import logfire
+lazy from pydantic_ai import CostNotFoundWarning
 
-from ontofora_factory.agents.models import model_of
-from ontofora_factory.git.pull_requests import GitHubPullRequests
-from ontofora_factory.git.repository import Repository, name_of, root_of
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.settings import read_settings, state_folder
-from ontofora_factory.tickets.files import FileTickets
-from ontofora_factory.work import Factory
-from ontofora_factory.workspace import small_vm
+lazy from ontofora_factory.agents.models import model_of
+lazy from ontofora_factory.git.pull_requests import GitHubPullRequests
+lazy from ontofora_factory.git.repository import Repository, name_of, root_of
+lazy from ontofora_factory.settings import read_settings, state_folder
 lazy from ontofora_factory.stages import Stage
+lazy from ontofora_factory.tickets.files import FileTickets
+lazy from ontofora_factory.work import Factory
+lazy from ontofora_factory.workspace import small_vm
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -71,7 +72,8 @@ def start(
 
 def _unscrubbed(match: logfire.ScrubMatch) -> object:
     """Keep factory's own lines whole. Logfire hides what looks like a secret in all others."""
-    return match.value if match.path[-1] in {"message", "title", "url", "why", "error"} else None
+    ours = {"message", "title", "session", "url", "why", "error"}
+    return match.value if match.path[-1] in ours else None
 
 
 def _factory() -> Factory:
@@ -95,7 +97,6 @@ def _show_events() -> None:
     """Print each event of a session on a line. Only with a `LOGFIRE_TOKEN` do they go elsewhere."""
     if isinstance(sys.stdout, TextIOWrapper):
         sys.stdout.reconfigure(line_buffering=True)  # Also in a file or pipe, one follows it live.
-    pydantic_ai.BANNER_ENABLED = False  # noqa: V101 # ty: ignore[invalid-assignment] - PydanticAI reads it.
     logfire.configure(
         send_to_logfire="if-token-present",
         # Else the project's `pyproject.toml` and `.logfire/` say where they go, and the token.
@@ -112,5 +113,6 @@ def _show_events() -> None:
         ),
     )
     logfire.instrument_pydantic_ai()
+    warnings.simplefilter("ignore", CostNotFoundWarning)  # The lead says it, in one line.
     # It warns when Claude Code takes long to end. By then we have its last answer.
     logging.getLogger("claude_agent_sdk").setLevel(logging.ERROR)

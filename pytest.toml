@@ -1,7 +1,7 @@
 # https://docs.pytest.org/en/stable/reference/reference.html#ini-options-ref
 [pytest]
 strict = true
-filterwarnings = ["error"]
+filterwarnings = ["error", "ignore::pydantic_ai.exceptions.CostNotFoundWarning"] # A scripted model has no price.
 addopts = [
     "--import-mode=importlib",
     "-ra",

@@ -22,15 +22,14 @@ cost: 0.24
 ---
 ```
 
-Any agent gives the first four, as the `handoff` skill says, and at least one of `next` and `person`. Factory adds the others for its own sessions, and corrects what it knows better. Nothing breaks when one is missing.
+Any agent gives the first four, as the `handoff` skill says: `next` always, and `person` when it needs one. Factory adds the others for its own sessions, and corrects what it knows better.
 
-- `next` is the stage that comes next. It is missing when nothing is left to do but what the person does.
-- `person` is what a person has to do first. Without it, work goes on by itself, but never after `define` or `design`. Where it cannot go on, factory fills it in.
+- `next` is the stage that comes next, or `merge` when nothing is left but that. With a question, it is the stage that needs the answer.
+- `person` is what a person has to do before that. Without it, work goes on by itself, but never to a merge, or on from `define` or `design`. Where it cannot go on, factory fills it in.
 - The text says first what a person has to know or decide, then what the next session cannot find elsewhere, such as what was tried and did not work. It links to the rest.
 - An agent never sets `factory:ready`: that is how a person agrees.
-- In a ticket that is a file, these stand beside `author` and `created` (`spec-local-tickets`).
 
-In factory, the handoff is the lead's last answer. When there is none, such as after a stop, or when something is still wrong, factory writes or completes it, and says so. `next` is then the same stage, and `person` says why.
+In factory, the handoff is the lead's last answer. When there is none, such as after a stop, or when something is still wrong, factory writes or completes it, and says so. `next` is then the same stage.
 
 ## Background
 

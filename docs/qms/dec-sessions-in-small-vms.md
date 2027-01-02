@@ -18,7 +18,7 @@ We run each session in a [smolvm](https://github.com/smol-machines/smolvm) machi
 ## Consequences
 
 - Factory makes the machine with smolvm's own SDK, and hands it to the harness, which itself can only switch the network on or off. We check this again when we build it.
-- It reaches only the names that we list, mostly package registries, and those that the host adds (`spec-settings`). That stops no leak: registries accept uploads, and other sites on the same servers can be reached.
+- It reaches only the names that we list, mostly package registries, and those that the host adds (`spec-settings`). That stops no leak: registries accept uploads, and other sites on the same servers can be reached (smolvm's SDK lacks `--enforce-sni`).
 - Repositories go in and come out as git bundles, with the commits of the agent. The agent never touches a repository on the host.
 - Every session starts in a new machine, and so does each run of the checks, with the project's tools installed anew. That takes 10 to 25 seconds for a Python project, so we keep no prepared machines. An image with a project's tools in it can come from `template` later, when larger projects need it.
 - Factory labels its machines and removes those left behind, as a machine outlives a crash.

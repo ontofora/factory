@@ -926,7 +926,7 @@ requires-dist = [
     { name = "pydantic-ai-harness", extras = ["coder", "researcher", "skills", "smol"], specifier = ">=1.0.0" },
     { name = "pydantic-ai-slim", extras = ["claude-agent", "openai"], specifier = ">=2.84.0" },
     { name = "pyyaml", specifier = ">=6.0.5" },
-    { name = "smolmachines", specifier = ">=1.43.0" },
+    { name = "smolmachines", specifier = ">=1.45.8" },
     { name = "typer", specifier = ">=0.29.5" },
 ]
 
@@ -1714,13 +1714,13 @@ wheels = [
 
 [[package]]
 name = "smolmachines"
-version = "1.43.0"
+version = "1.45.13"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6c/17/2adfb1dbd6ef41db43e5df5df09076846f50a49dd45249858905ea70d139/smolmachines-1.43.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:3079495ec2adc827d0730b86c2ec6119dee683a7c34133547f364499a1c9a231", size = 51624895, upload-time = "2026-12-21T05:13:26.344Z" },
-    { url = "https://files.pythonhosted.org/packages/0c/24/74cdf183a435f2b119e55fba43c9935ba3e58cd55bc3ea25111ce60c491d/smolmachines-1.43.0-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:81cc7bf5473256bf9ffd7192ba88464ab985c0731ae9ec978b6a34c61d6b6825", size = 52328150, upload-time = "2026-12-21T05:13:30.791Z" },
-    { url = "https://files.pythonhosted.org/packages/bd/de/9228186d5afbc1f73bb801b0ccec959fd73aeca13264daba5d1bbaee0537/smolmachines-1.43.0-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:6b2a35f07c470a9c967cf0d9d7b8c2cc8829cb8b87eb7aad21d0ff933e1a6fb7", size = 54534480, upload-time = "2026-12-21T05:13:35.156Z" },
-    { url = "https://files.pythonhosted.org/packages/db/ff/88fdb5d2a4bdac8c572c6fddd288fbbf1d90800812c812a51a3a82bd6a78/smolmachines-1.43.0-cp39-abi3-win_amd64.whl", hash = "sha256:69fe8fc43d2b000440ed35e81d49fbc55e02b123f7b8504c1427203c6686f705", size = 54325708, upload-time = "2026-12-21T05:13:39.67Z" },
+    { url = "https://files.pythonhosted.org/packages/02/66/914b5ffb380c08b3174005f5e9de0e32723e3a9f6b96e98676940c944362/smolmachines-1.45.13-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:178c1dd8182b7295346fa7347116479406f396478b05bdff94c95c70be014b62", size = 52184077, upload-time = "2026-12-26T06:44:59.778Z" },
+    { url = "https://files.pythonhosted.org/packages/69/e3/b204a6e1c65cb9844b23c7a1b13daeccb5912ea36245d5df46bf4be8d93d/smolmachines-1.45.13-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:8218565f25bb9bd0a9158694c784dec5161a32f578e0c379c53af39cd72a346c", size = 52914496, upload-time = "2026-12-26T06:45:05.424Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/3b/ac1e10aa9b413ae4d1fbd549f1f5df3e98469141260e5f898735140fb933/smolmachines-1.45.13-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:867b447e0a5a4567770e3a67b7d922cc8885054274ea83895766f6b19d90c6f7", size = 55100843, upload-time = "2026-12-26T07:14:38.217Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/dc/b925bc4742c83c05d49c8f6c4dd0a9fb6d5d0fe4d08c55f9c767ed1f658c/smolmachines-1.45.13-cp39-abi3-win_amd64.whl", hash = "sha256:66cad993b170a3ee549b6e6728921ce1431ecba76888fc755056c52b004ff433", size = 54567997, upload-time = "2026-12-26T07:14:41.475Z" },
 ]
 
 [[package]]

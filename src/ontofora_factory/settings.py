@@ -4,24 +4,31 @@ import os
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, PositiveInt, ValidationError
+from pydantic import BaseModel, ConfigDict, PositiveFloat, PositiveInt, ValidationError
 
 from ontofora_factory.refusal import RefusedError
 
 
-class Settings(BaseModel):
-    """The host's `config.toml`. No project or agent can change it."""
+class Budget(BaseModel):
+    """What a lead and its workers may use in one session. A handoff says what they did use."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    requests: PositiveInt = 100
+    """To the model."""
+    minutes: PositiveInt = 60
+    """Of work."""
+    cost: PositiveFloat = 5
+    """In dollars. It bounds nothing when the price of the model is not known."""
+
+
+class Settings(Budget):
+    """The host's `config.toml`. No project or agent can change it."""
 
     model: str = "claude-agent:claude-opus-5-6"
     """PydanticAI's name for it: the provider, a colon, and the provider's own name."""
     base_url: str | None = None
     """Where the provider is, if not at its usual address."""
-    requests: PositiveInt = 100
-    """To the model in one session, those of workers included."""
-    minutes: PositiveInt = 60
-    """That a lead and its workers may work in one session."""
     domains: tuple[str, ...] = ()
     """What a session may reach beside factory's own list, each with its subdomains."""
 

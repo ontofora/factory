@@ -9,7 +9,7 @@ What each file is responsible for, and how they work together: enough to find wh
 1. It locks the ticket on the host, and asks `tickets` for it and `stages` how factory runs its stage. The lock ends with the process, so a crash leaves none.
 2. `repository` brings factory's own clone up to date and makes the ticket's branch.
 3. `workspace` opens a new small VM. From here on, Ctrl-C ends the session in order. The branches of the ticket go in, and its thread (`spec-thread`), and `lead` has an agent work there, by the skills of the main branch. After each tool call, `repository` takes new commits out into the clone, under a ref of that session.
-4. When the lead answers, `handoff` reads it and `judge` looks at the branch, and before a `review` runs the checks in a second new workspace. What is wrong goes back to the lead, which still knows what it did.
+4. When the lead answers, `handoff` reads it and `judge` looks at the branch, and before a `review` or a `merge` runs the checks in a second new workspace. What is wrong goes back to the lead, which still knows what it did.
 5. `repository` pushes, `pull_requests` opens one or updates its text, and only then `work` completes the handoff, with what came of that. `tickets` gets it, then the record.
 
 Whatever fails from the third step on, the fifth still comes. What cannot be published is in the handoff, and the ticket and the record are each tried when the other fails. A `RefusedError` says what a person has to put right: until the third step, it ends the command, and the ticket and the remote are as they were.
@@ -17,10 +17,10 @@ Whatever fails from the third step on, the fifth still comes. What cannot be pub
 | Only | Knows |
 | --- | --- |
 | `tickets/` | where tickets are kept: files now, GitHub later, behind one interface |
-| `stages` | how factory runs a stage: its skill, and its rights. One table of data; a stage that is not in it is done by hand |
+| `stages` | the stages, and what factory lets each of them do. One table of data; a stage that is not in it is done by hand |
 | `agents/lead` | PydanticAI's agents: the lead, its workers, skills, limits and conversations |
 | `agents/models` | PydanticAI's models and their providers |
-| `workspace` | smolvm: all others get PydanticAI's `Workspace`, so that a local folder can take its place |
+| `workspace` | smolvm: all others get PydanticAI's `Workspace`, so that a local folder can take its place. What comes out of one comes through here, limited in size and fit to show |
 | `git/repository` | factory's clone, and commits in and out of a workspace |
 | `git/commands` | how `git` and `gh` run: without a terminal, and not forever |
 | `git/pull_requests` | GitHub's. It becomes a folder like `tickets/` when a second forge comes |
@@ -50,9 +50,10 @@ Tests put something else in three places: PydanticAI's `FunctionModel` for the m
 | `src/ontofora_factory/process.py` | How factory runs as a process: one at a time where it has to, and stopped in good order. |
 | `src/ontofora_factory/refusal.py` | The error of what a person has to put right. |
 | `src/ontofora_factory/settings.py` | What the host decides (`spec-settings`), and where factory keeps its own files. |
-| `src/ontofora_factory/stages.py` | The stages of a ticket, and how factory runs those that it can (`spec-stages`). |
+| `src/ontofora_factory/stages.py` | The stages of a ticket, and what factory lets each of them do (`spec-stages`). |
+| `src/ontofora_factory/text.py` | Text that comes out of a workspace, made fit to show. |
 | `src/ontofora_factory/tickets/__init__.py` | Where tickets are kept, behind one interface that names no tracker (`dec-work-in-tickets`). |
-| `src/ontofora_factory/tickets/files.py` | Tickets as Markdown files in one clone (`spec-local-tickets`). |
+| `src/ontofora_factory/tickets/files.py` | Tickets as Markdown files in one clone (`spec-thread`). |
 | `src/ontofora_factory/tickets/frontmatter.py` | Markdown that opens with YAML between two lines of `---`, as tickets and handoffs do. |
 | `src/ontofora_factory/tickets/handoff.py` | What a session leaves on its ticket for whoever goes on (`spec-handoff`). |
 | `src/ontofora_factory/work.py` | One ticket through a session, from lock to handoff: the only place that knows the order. |
@@ -62,6 +63,7 @@ What uses what:
 
 ```mermaid
 graph TD
+    src/ontofora_factory/agents/lead.py --> src/ontofora_factory/settings.py
     src/ontofora_factory/agents/lead.py --> src/ontofora_factory/stages.py
     src/ontofora_factory/agents/models.py --> src/ontofora_factory/refusal.py
     src/ontofora_factory/agents/models.py --> src/ontofora_factory/settings.py
@@ -91,6 +93,7 @@ graph TD
     src/ontofora_factory/tickets/files.py --> src/ontofora_factory/tickets/__init__.py
     src/ontofora_factory/tickets/files.py --> src/ontofora_factory/tickets/frontmatter.py
     src/ontofora_factory/tickets/handoff.py --> src/ontofora_factory/stages.py
+    src/ontofora_factory/tickets/handoff.py --> src/ontofora_factory/text.py
     src/ontofora_factory/tickets/handoff.py --> src/ontofora_factory/tickets/frontmatter.py
     src/ontofora_factory/work.py --> src/ontofora_factory/agents/lead.py
     src/ontofora_factory/work.py --> src/ontofora_factory/git/pull_requests.py
@@ -100,7 +103,9 @@ graph TD
     src/ontofora_factory/work.py --> src/ontofora_factory/refusal.py
     src/ontofora_factory/work.py --> src/ontofora_factory/settings.py
     src/ontofora_factory/work.py --> src/ontofora_factory/stages.py
+    src/ontofora_factory/work.py --> src/ontofora_factory/text.py
     src/ontofora_factory/work.py --> src/ontofora_factory/tickets/__init__.py
     src/ontofora_factory/work.py --> src/ontofora_factory/tickets/handoff.py
     src/ontofora_factory/work.py --> src/ontofora_factory/workspace.py
+    src/ontofora_factory/workspace.py --> src/ontofora_factory/text.py
 ```

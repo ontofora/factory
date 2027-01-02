@@ -41,7 +41,7 @@ class Tickets(Protocol):
         ...
 
     def files(self, number: int) -> dict[str, bytes]:
-        """The ticket, its parent and what blocks it, as the files of `spec-local-tickets`.
+        """The ticket, its parent and what blocks it, as the files of `spec-thread`.
 
         By their path in `TICKETS_FOLDER`.
 

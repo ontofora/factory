@@ -17,7 +17,7 @@ The work of one **lead** in one **stage**, until it leaves a result. A **ticket*
 _Avoid_: run, which in PydanticAI is one call of an agent; job
 
 **Budget**:
-The model requests and the minutes that one **session** may take, its **workers** included.
+The model requests, minutes and dollars that one **session** may use, its **workers** included.
 _Avoid_: limit, for the whole of it
 
 **Checks**:

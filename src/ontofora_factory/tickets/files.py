@@ -1,4 +1,4 @@
-"""Tickets as Markdown files in one clone (`spec-local-tickets`)."""
+"""Tickets as Markdown files in one clone (`spec-thread`)."""
 
 import re
 from datetime import UTC, datetime
@@ -73,7 +73,9 @@ class FileTickets(Tickets):
             if label not in {_READY, *Turn} and not label.startswith(_STAGE)
         ]
         labels = [*kept, turn.value, *([] if stage is None else [f"{_STAGE}{stage}"])]
-        file.write_text(frontmatter.replace_field(text, "labels", labels))
+        new = file.with_suffix(".new")  # Never half a ticket: there is no other copy.
+        new.write_text(frontmatter.replace_field(text, "labels", labels))
+        new.replace(file)
 
     @override
     def comment(self, number: int, text: str) -> None:

@@ -10,7 +10,7 @@ lazy from pydantic_ai.workspaces import Workspace
 from ontofora_factory.git.commands import git
 from ontofora_factory.process import locked
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.workspace import run
+from ontofora_factory.workspace import read_file, run
 
 AUTHOR = ("factory", "factory@ontofora.invalid")
 """The name and address on commits. Nobody can ever have this address."""
@@ -89,15 +89,18 @@ class Branch:
         await run(
             workspace,
             f"""
-            git init --quiet --initial-branch={self.name}
+            git init --quiet --initial-branch="$BRANCH"
             git config user.name {name}
             git config user.email {email}
             git remote add origin "$URL"
             git fetch --quiet --tags {_BUNDLE} '{_ORIGIN}/*:{_ORIGIN}/*' {self.ref}
             git reset --quiet --hard {self.head}
-            git symbolic-ref {_ORIGIN}/HEAD {_ORIGIN}/{self.main}
+            git symbolic-ref {_ORIGIN}/HEAD "{_ORIGIN}/$MAIN"
             rm {_BUNDLE}
             """,
+            # Names from the remote can hold what a shell obeys.
+            BRANCH=self.name,
+            MAIN=self.main,
             URL=_public(_origin(self.clone)),
         )
 
@@ -110,16 +113,17 @@ class Branch:
             OSError: There is no such branch, or git does not accept its commits.
         """
         branch = f"refs/heads/{self.name}"
-        head = (await run(workspace, f"git rev-parse {branch}")).strip()
+        head = (await run(workspace, 'git rev-parse "$BRANCH"', BRANCH=branch)).strip()
         if head == self.head:
             return False
         if head == self.start_commit:  # A bundle cannot be empty.
             git(self.clone, "update-ref", self.ref, head)
             self.head = head
             return False
-        await run(workspace, f"git bundle create --quiet {_BUNDLE} {self.start_commit}..{branch}")
+        create = f'git bundle create --quiet {_BUNDLE} "{self.start_commit}..$BRANCH"'
+        await run(workspace, create, BRANCH=branch)
         bundle = self.clone / f"{self.ref.replace('/', '-')}.bundle"
-        bundle.write_bytes(await workspace.read_bytes(_BUNDLE))
+        bundle.write_bytes(await read_file(workspace, _BUNDLE))
         # What an agent made is not trusted: git checks each object, and takes nothing else.
         check = ("-c", "transfer.fsckObjects=true")
         try:

@@ -18,14 +18,14 @@ Open with frontmatter:
 ```yaml
 ---
 next: build
-person: sign the three documents
+person: sign the three documents # if they have to do something first
 stage: design # the one that ends here
 commits: 4f2a91c..9b1e0d2 # what it added, if anything
 ---
 ```
 
-- `person` is what someone has to decide, sign or merge first. Leave it out when work can go on without them.
-- `next` is the stage that comes next. Leave it out when nothing is left but what the person does.
+- `next` is always there. With a question, it is the stage that needs the answer.
+- `person` is what someone has to decide or sign first. Leave it out when work can go on without them.
 
 | Next | When |
 | --- | --- |
@@ -34,5 +34,6 @@ commits: 4f2a91c..9b1e0d2 # what it added, if anything
 | `design` | how it is done is missing or wrong |
 | `build` | it is clear what to make or repair |
 | `review` | a change is made, and its checks pass |
+| `merge` | a review found nothing that has to be fixed |
 
 Push what you committed to the ticket's branch. When you cannot push, leave it there. Never mark the ticket as ready: that is the person's responsibility.

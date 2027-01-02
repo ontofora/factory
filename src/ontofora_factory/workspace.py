@@ -9,10 +9,13 @@ from pydantic_ai.workspaces import Workspace, WorkspaceError
 from pydantic_ai_harness.smol_sandbox import SmolSandboxBackend
 from smol import ConnectOptions, Machine, MachineConfig, ResourceSpec, SmolError
 
+from ontofora_factory.text import printable
+
 _LOCAL = ConnectOptions(target="local")
 _LABELS = {"made-by": "ontofora-factory"}
 _IMAGE = "buildpack-deps:trixie"
 _TIMEOUT_SECONDS = 1800  # For one script. Checks that take longer are taken to hang.
+_MOST_BYTES = 200_000_000  # Of a file that comes out, as all of it is in the host's memory.
 _FOLDER = "/work/repository"
 _HOME = "/root"
 _PATHS = (
@@ -100,7 +103,7 @@ async def set_up(workspace: Workspace) -> None:
 
 
 async def run(workspace: Workspace, script: str, **env: str) -> str:
-    """Run a Bash script to its end, and return what it printed.
+    """Run a Bash script to its end, and return what it printed, fit to show.
 
     Raises:
         OSError: It failed, with the end of what it printed as the message, or took too long.
@@ -110,5 +113,21 @@ async def run(workspace: Workspace, script: str, **env: str) -> str:
     except (SmolError, WorkspaceError) as error:  # Such as too much output, or a script that hangs.
         raise OSError(str(error)) from error
     if result.exit_code:
-        raise OSError((result.stdout + result.stderr).strip()[-2000:])
-    return result.stdout
+        raise OSError(printable(result.stdout + result.stderr).strip()[-2000:])
+    return printable(result.stdout)
+
+
+async def read_file(workspace: Workspace, path: str) -> bytes:
+    """Take a file out of a workspace.
+
+    Raises:
+        OSError: There is none, it is too large, or the workspace does not answer.
+    """
+    try:
+        size = (await workspace.stat(path)).size
+        if size is None or size > _MOST_BYTES:
+            message = f"`{path}` is too large to take out of the workspace"
+            raise OSError(message)
+        return await workspace.read_bytes(path)
+    except (SmolError, WorkspaceError) as error:
+        raise OSError(str(error)) from error

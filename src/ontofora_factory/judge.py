@@ -6,8 +6,8 @@ from enum import StrEnum
 import logfire
 lazy from pydantic_ai.workspaces import Workspace
 
-from ontofora_factory.stages import Stage
-from ontofora_factory.workspace import OpenWorkspace, run, set_up
+from ontofora_factory.stages import MERGE, Stage
+from ontofora_factory.workspace import OpenWorkspace, read_file, run, set_up
 lazy from ontofora_factory.git.repository import Branch
 lazy from ontofora_factory.stages import Rights
 lazy from ontofora_factory.tickets.handoff import Handoff
@@ -25,7 +25,8 @@ class ChecksOutcome(StrEnum):
 class Judge:
     """Finds what is wrong with the work on a branch.
 
-    A problem is told in words that the lead can act on, and `None` means that there is none.
+    A problem is told as a fact, for the lead and for a person who reads the handoff. `None` means
+    that there is none.
     """
 
     branch: Branch
@@ -44,15 +45,12 @@ class Judge:
     async def first_problem(self, workspace: Workspace, handoff: Handoff) -> str | None:
         """The first problem with the work in the lead's workspace, the cheapest to find first.
 
-        When a `review` comes next, this runs the checks in a workspace of their own, which can
-        take many minutes.
-
-        Raises:
-            OSError: The lead's workspace does not answer.
+        When a `review` or the merge comes next, this runs the checks in a workspace of their own,
+        which can take many minutes.
         """
         return (
-            self.why_unpublishable()
-            or await self._problem_with_commits(workspace)
+            await self._problem_with_commits(workspace)
+            or self.why_unpublishable()
             or await self._problem_with_pull_request(workspace)
             or await self._problem_with_checks(handoff)
         )
@@ -61,7 +59,7 @@ class Judge:
         """Why the commits may not leave factory's clone."""
         if not self.branch.keeps_history():
             start = self.branch.start_commit[:7]
-            return f"The commits before {start} were rewritten: only add to them."
+            return f"The commits up to {start} were there before this session, and were rewritten."
         if forbidden := self.rights.forbidden(self.branch.changed_in_session()):
             files = "\n".join(f"- {file}" for file in forbidden)
             return f"These files changed, which this stage may not:\n\n{files}"
@@ -69,24 +67,35 @@ class Judge:
 
     async def _problem_with_commits(self, workspace: Workspace) -> str | None:
         """Look for work that did not get out of the workspace."""
-        current = (await run(workspace, "git branch --show-current")).strip()
+        try:
+            current = (await run(workspace, "git branch --show-current")).strip()
+            files = (await run(workspace, "git status --short")).rstrip()
+        except OSError as error:
+            return f"Git does not work in the workspace:\n\n{error}"
         if current != self.branch.name:
-            return f"You are not on the branch `{self.branch.name}`: put your commits there."
-        if files := (await run(workspace, "git status --short")).rstrip():
-            return f"These files are not committed:\n\n{files}"
-        if (await run(workspace, "git rev-parse HEAD")).strip() != self.branch.head:
-            start = self.branch.start_commit[:7]
-            return f"Factory cannot take your commits: they have to be sound, and follow {start}."
+            where = f"on `{current}`" if current else "on no branch"
+            return f"The work is {where}, and not on `{self.branch.name}`."
+        if files:
+            return f"These files were not committed:\n\n{files}"
+        try:
+            await self.branch.fetch_from(workspace)
+        except OSError as error:
+            return f"The last commits could not be taken out:\n\n{error}"
         return None
 
     async def _problem_with_pull_request(self, workspace: Workspace) -> str | None:
-        if self.branch.differs_from_main() and not await workspace.exists(self.pull_request_file):
-            return f"There is no text for the pull request in `{self.pull_request_file}`."
-        return None
+        """Look for its text, if there is anything to merge."""
+        if not self.branch.differs_from_main():
+            return None
+        try:
+            text = await read_file(workspace, self.pull_request_file)
+        except OSError as error:
+            return f"There is no text for the pull request in `{self.pull_request_file}`: {error}"
+        return None if text.strip() else f"`{self.pull_request_file}` is empty."
 
     async def _problem_with_checks(self, handoff: Handoff) -> str | None:
-        """Run the checks on a clean copy, if a `review` comes next."""
-        if handoff.next != Stage.REVIEW:
+        """Run the checks on a clean copy, if what comes next relies on them."""
+        if handoff.next not in {Stage.REVIEW, MERGE}:
             return None
         logfire.notice("The checks run on a clean copy")
         async with self.open_workspace() as clean:
@@ -97,7 +106,7 @@ class Judge:
             except OSError as error:
                 self._outcomes[self.branch.head] = ChecksOutcome.FAILED
                 logfire.notice("The checks failed")
-                return f"The project's checks fail on a clean copy of your commits:\n\n{error}"
+                return f"The project's checks fail on a clean copy of the commits:\n\n{error}"
         self._outcomes[self.branch.head] = ChecksOutcome.PASSED
         logfire.notice("The checks passed")
         return None

@@ -8,8 +8,8 @@ because: [req-checked-apart, req-rights-enforced]
 At the end of a session, factory looks whether:
 
 1. there is a handoff, a text for the pull request when anything changed, and nothing is uncommitted;
-2. the commits that it found are still there, and only files changed that the stage may change (`spec-stages`), as far as paths tell: a `design` may change any, as the person who signs it sees whether code has behaviour;
-3. before a `review`, the project's checks pass on a clean copy. Any other handoff with commits says that they did not run.
+2. the commits that it found are still there, and only files changed that the stage may change (`spec-stages`), as far as paths tell: a `design` may change any, as the person who signs it sees whether code has behaviour. What counts is how the files end up: a commit can undo what one before it did;
+3. before a `review` or a `merge`, the project's checks pass on a clean copy. Any other handoff with commits says that they did not run.
 
 What is wrong goes back to the same lead, twice at most, with a few more requests for each (`spec-settings`). After that the ticket waits for a person.
 

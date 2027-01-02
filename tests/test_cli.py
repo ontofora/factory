@@ -28,19 +28,21 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_spec_commands__a_line_for_each_step_then_the_handoff(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    bench.is_priced = True
     monkeypatch.setattr(cli, "_factory", lambda: bench.factory(f"$ {WORK}", DONE))
 
     result = CliRunner().invoke(app, ["start", "7"])
 
     events, handoff = result.stdout.split("\n\n", 1)
     assert result.exit_code == 0
-    assert [line.split(" ", 1)[1].split(" ")[0] for line in events.splitlines()] == [
-        "Ticket",
-        "The",
-        "Commit",
-        "The",
-        "The",
-        "Pull",
+    head = git(bench.origin, "rev-parse", "--short=7", "7-late-fee")
+    assert [line.split(" ", 1)[1].strip() for line in events.splitlines()] == [
+        "Ticket 7, Charge no late fee on holidays: build, session 7-1",
+        "The workspace is ready",
+        f"Commit {head} is out of the workspace",
+        "The checks run on a clean copy",
+        "The checks passed",
+        "Pull request: https://example.com/Charge no late fee on holidays",
     ]
     assert handoff.startswith("---\nnext: review\n")
     assert handoff.endswith("No fee on holidays any more.\n")
@@ -105,17 +107,10 @@ def test_spec_commands__a_ticket_that_is_not_there_is_refused(
     assert git(bench.clone, "status", "--short") == ""
 
 
-def test_req_workspace_closed__a_project_does_not_configure_factory(bench: Bench) -> None:
+def test_spec_commands__a_step_is_shown_at_once_whatever_the_project_configures(
+    bench: Bench,
+) -> None:
     (bench.folder / "pyproject.toml").write_text('[tool.logfire]\nmin_level = "fatal"\n')
-    script = "import ontofora_factory.cli as c, logfire; c._show_events(); logfire.notice('Done')"
-
-    command = [sys.executable, "-c", script]
-    shown = subprocess.check_output(command, cwd=bench.folder)  # noqa: S603 - our own script.
-
-    assert b"Done" in shown
-
-
-def test_spec_commands__a_step_is_shown_when_it_is_done(bench: Bench) -> None:
     script = "import ontofora_factory.cli as c, logfire, os; c._show_events(); "
     script += "logfire.notice('Done'); os._exit(0)"  # It ends without writing what is held back.
 
@@ -123,6 +118,14 @@ def test_spec_commands__a_step_is_shown_when_it_is_done(bench: Bench) -> None:
     shown = subprocess.check_output(command, cwd=bench.folder)  # noqa: S603 - our own script.
 
     assert b"Done" in shown
+
+
+def test_spec_commands__starts_without_what_only_a_session_needs() -> None:
+    script = "import ontofora_factory.cli, sys; print('pydantic_ai' in sys.modules)"
+
+    command = [sys.executable, "-c", script]
+
+    assert subprocess.check_output(command) == b"False\n"  # noqa: S603 - our own script.
 
 
 def test_the_version_is_printed() -> None:
@@ -142,8 +145,11 @@ def test_spec_settings__the_host_decides(home: Path) -> None:
     assert read_settings() == Settings(model="zai:glm-5.4", domains=("go.dev",))
 
 
-@pytest.mark.parametrize("text", ["hours = 5", "minutes = 0", "minutes"])
-def test_spec_settings__a_mistake_is_named(home: Path, text: str) -> None:
+@pytest.mark.parametrize("text", ["hours = 5", "minutes = 0", "cost = -1", "minutes"])
+def test_spec_settings__a_mistake_is_named(
+    bench: Bench, home: Path, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    monkeypatch.chdir(bench.clone)
     (home / "config/factory/config.toml").write_text(text)
 
     result = CliRunner().invoke(app, ["start", "7"])

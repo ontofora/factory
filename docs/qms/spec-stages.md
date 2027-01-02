@@ -11,7 +11,7 @@ because: [req-session-ends-clearly, req-rights-enforced, req-person-signs-off]
 | `define` | what should hold, and why? | needs, risks, requirements | those documents, and the glossary | no | a person signs off |
 | `design` | how, and in which parts? | decisions, specifications, cases, and interfaces in code | those documents, the glossary, and code without behaviour: files, signatures, comments | yes | a person signs off |
 | `build` | does it work? | a change, with its tests | all but `docs/qms/` and the glossary | no | `review` |
-| `review` | is it right, and the right thing? | findings | nothing: commands run in a copy that is thrown away | no | the earliest stage at fault, or a person when nothing is left to fix |
+| `review` | is it right, and the right thing? | findings | nothing: commands run in a copy that is thrown away | no | the earliest stage at fault, or `merge` when nothing is left to fix |
 
 Each can also end in questions, a proposal to split, or why it failed, and always leaves a handoff (`spec-handoff`). A ticket skips the stages that it does not need.
 
@@ -31,13 +31,13 @@ For every stage holds:
 
 - **Web** means a worker that searches and reads it for the lead. Commands reach only what tools and packages are installed from, which includes `github.com`, without a login.
 - A document that it wrote or altered is a draft, also when it was active before.
-- Only a person changes `.github/workflows/`: GitHub runs it unseen.
+- Only a person changes `.github/workflows/`, which GitHub runs unseen, and `.local/tickets/`.
 - It leaves alone the settings of checks and the instructions for agents, unless the ticket names them. Factory lists such changes for the person.
 
 ## Background
 
 When `review` finds a fault in the design, `design` drafts a way out, so that the person judges more than a complaint.
 
-Releasing and running a product become stages when we need them; all of DevOps is the long-term target.
+Releasing and running a product become stages when we need them.
 
 NOTE: this document is in a good direction but to be iterated on; clarity, simplicity, validated

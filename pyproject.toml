@@ -17,7 +17,7 @@ dependencies = [
     "pydantic-ai-harness[coder,researcher,skills,smol]>=1.0.0",
     "pydantic-ai-slim[claude-agent,openai]>=2.84.0",
     "pyyaml>=6.0.5",
-    "smolmachines>=1.43.0",
+    "smolmachines>=1.45.8",
     "typer>=0.29.5",
 ]
 

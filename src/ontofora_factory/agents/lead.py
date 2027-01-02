@@ -9,7 +9,15 @@ from pathlib import Path
 from typing import NamedTuple
 lazy from collections.abc import AsyncGenerator, Awaitable, Callable
 
-from pydantic_ai import Agent, AgentRunError, ModelMessage, RunContext, capture_run_messages
+import logfire
+from pydantic_ai import (
+    Agent,
+    AgentRunError,
+    ModelMessage,
+    ModelResponse,
+    RunContext,
+    capture_run_messages,
+)
 from pydantic_ai.capabilities import AgentCapability, Hooks
 from pydantic_ai.exceptions import ModelHTTPError, RunTimedOut, UsageLimitExceeded
 from pydantic_ai.usage import RunUsage, UsageLimits
@@ -17,11 +25,12 @@ from pydantic_ai.workspaces import LocalWorkspaceBackend, Workspace
 from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.researcher import Researcher
 from pydantic_ai_harness.skills import Skills
-from pydantic_ai_harness.step_persistence import FileStepStore, StepPersistence
+from pydantic_ai_harness.step_persistence import SqliteStepStore, StepPersistence
 from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
-from pydantic_ai_harness.wrap_up_at_limits import WrapUpAtLimits, wrapped_up_by
+from pydantic_ai_harness.wrap_up_at_limits import LimitName, WrapUpAtLimits, wrapped_up_by
 lazy from pydantic_ai.models import Model
 
+from ontofora_factory.settings import Budget
 lazy from ontofora_factory.stages import Rights
 
 _FACTORY_SKILLS = Path(__file__).parent / "skills"
@@ -31,10 +40,13 @@ _PROMPTS = Path(__file__).parent / "prompts"
 _FOR_EVERYONE = (_PROMPTS / "everyone.md").read_text()
 _FOR_LEAD = (_PROMPTS / "lead.md").read_text()
 _REPAIR = (_PROMPTS / "repair.md").read_text()
-_REPAIR_EXTRA = 10
-"""The requests, and the minutes, that a repair may take beyond the budget."""
+_REPAIR_BUDGET = Budget(requests=10, minutes=10, cost=1)
+"""What a repair may use, also when the budget is used up: work that is not committed is lost."""
 _WORKER_SHARE = 0.25
-"""The part of the requests that one worker may take. The lead's own limit cannot stop a worker."""
+"""The part of the requests and the cost that one worker may use, so that the lead can go on.
+
+Before PydanticAI 2.85, nothing else stops a worker: it can go past what the lead has left.
+"""
 
 
 class LeadFailedError(Exception):
@@ -55,10 +67,8 @@ class Assignment:
     rights: Rights
     main_copy: Path
     """On the host: the files of the main branch. People agreed to the skills in there."""
-    requests: int
-    """To the model, for the lead and its workers together."""
-    minutes: int
-    """Of work, for all of them together."""
+    budget: Budget
+    """For the lead and its workers together."""
 
 
 @dataclass(frozen=True)
@@ -67,8 +77,8 @@ class Answer:
 
     text: str | None
     """`None` when the budget ended before it could say anything."""
-    used_up: str | None = None
-    """The part of the budget that ran out, if one did: `requests` or `minutes`."""
+    limit: str | None = None
+    """The part of the budget that was used up, if one was, such as `60 minutes`."""
 
 
 class Spent(NamedTuple):
@@ -101,7 +111,10 @@ class Lead:
         Raises:
             LeadFailedError: The model or its provider failed.
         """
-        return await self._ask(self._brief)
+        answer = await self._ask(self._brief)
+        if self._usage.requests and self._usage.cost is None:
+            logfire.notice("The model has no known price, so the limit on the cost does not hold")
+        return answer
 
     async def repair(self, problem: str) -> Answer:
         """Put a problem right, for which it may go a little beyond the budget.
@@ -109,7 +122,11 @@ class Lead:
         Raises:
             LeadFailedError: The model or its provider failed.
         """
-        return await self._ask(_REPAIR.format(problem=problem), extra=_REPAIR_EXTRA)
+        more = _REPAIR_BUDGET
+        prompt = _REPAIR.format(
+            problem=problem, requests=more.requests, minutes=more.minutes, cost=f"{more.cost:g}"
+        )
+        return await self._ask(prompt, extra=more)
 
     @property
     def spent(self) -> Spent:
@@ -118,10 +135,15 @@ class Lead:
         dollars = None if cost is None else float(round(Decimal(cost), 2))
         return Spent(self._usage.requests, math.ceil(self._seconds / 60), dollars)
 
-    async def _ask(self, prompt: str, extra: int = 0) -> Answer:
-        """Let it work until it answers, for so many requests and minutes beyond the budget."""
-        requests = max(self._assignment.requests, self._usage.requests) + extra
-        seconds = max(self._assignment.minutes * 60 - self._seconds, 0) + extra * 60
+    async def _ask(self, prompt: str, extra: Budget | None = None) -> Answer:
+        """Let it work until it answers, within the budget or this much beyond it."""
+        budget, used = self._assignment.budget, self._usage
+        requests, seconds = budget.requests, budget.minutes * 60 - self._seconds
+        cost = Decimal(str(budget.cost))
+        if extra is not None:
+            requests = max(requests, used.requests) + extra.requests
+            seconds = max(seconds, 0) + extra.minutes * 60
+            cost = max(cost, Decimal(used.cost or 0)) + Decimal(str(extra.cost))
         started = time.monotonic()
         with capture_run_messages() as messages:
             try:
@@ -129,13 +151,19 @@ class Lead:
                     prompt,
                     message_history=self._messages,
                     timeout=seconds,
-                    usage=self._usage,
-                    usage_limits=UsageLimits(request_limit=requests),
+                    usage=used,
+                    usage_limits=UsageLimits(request_limit=requests, cost_limit=cost),
                     workspace=self._workspace.backend,
                 )
-            except (UsageLimitExceeded, RunTimedOut) as error:
+            except RunTimedOut:
                 self._messages = list(messages)
-                return Answer(None, "minutes" if isinstance(error, RunTimedOut) else "requests")
+                return Answer(None, self._limit("timeout"))
+            except UsageLimitExceeded:
+                self._messages = list(messages)
+                name = "request_limit" if used.requests >= requests else "cost_limit"
+                last = messages[-1] if messages else None
+                is_answer = isinstance(last, ModelResponse) and not last.tool_calls
+                return Answer(last.text if is_answer else None, self._limit(name))
             except ModelHTTPError as error:
                 message = f"the model answered with error {error.status_code}: {error.message}"
                 raise LeadFailedError(message) from error
@@ -145,8 +173,14 @@ class Lead:
                 self._seconds += time.monotonic() - started
         self._messages = result.all_messages()
         limit = wrapped_up_by(result.new_messages())
-        used_up = {None: None, "timeout": "minutes"}.get(limit, "requests")
-        return Answer(result.output, used_up)
+        return Answer(result.output, limit and self._limit(limit))
+
+    def _limit(self, name: LimitName) -> str:
+        """The part of the budget behind one of PydanticAI's limits, in words."""
+        budget = self._assignment.budget
+        if name == "timeout":
+            return f"{budget.minutes} minutes"
+        return f"${budget.cost:g}" if name == "cost_limit" else f"{budget.requests} requests"
 
 
 @asynccontextmanager
@@ -165,7 +199,7 @@ async def open_lead(
         workspace: Where their tools act. The project is there already.
         assignment: What it has to do.
         after_tool: Called after each tool call of any of them.
-        conversations: The folder where each of them leaves its conversation.
+        conversations: The SQLite file where each of them leaves its whole conversation.
     """
     brief, skills = await _brief_and_skills(assignment)
     for_everyone = _FOR_EVERYONE.format(
@@ -175,15 +209,26 @@ async def open_lead(
     )
     for_lead = _FOR_LEAD.format(
         pull_request_file=assignment.pull_request_file,
-        requests=assignment.requests,
-        minutes=assignment.minutes,
+        requests=assignment.budget.requests,
+        minutes=assignment.budget.minutes,
+        cost=f"{assignment.budget.cost:g}",
     )
 
-    store = FileStepStore(conversations, max_snapshots_per_run=1)
-    worker_requests = max(int(assignment.requests * _WORKER_SHARE), 1)
+    store = SqliteStepStore(database=conversations)
+    worker_limits = UsageLimits(
+        request_limit=max(int(assignment.budget.requests * _WORKER_SHARE), 1),
+        cost_limit=Decimal(str(assignment.budget.cost * _WORKER_SHARE)),
+    )
+
+    async def call_after_tool(_ctx: RunContext[None], *, result: object, **_call: object) -> object:
+        await after_tool()
+        return result
 
     def observed() -> list[AgentCapability[None]]:
-        return [StepPersistence[None](store=store), _after_each_tool(after_tool)]
+        return [
+            StepPersistence[None](store=store),
+            Hooks[None](after_tool_execute=call_after_tool),
+        ]
 
     def worker(name: str, description: str, *abilities: AgentCapability[None]) -> SubAgent[None]:
         agent = Agent[None, str](
@@ -191,7 +236,7 @@ async def open_lead(
         )
         return SubAgent(
             agent,
-            usage_limits=UsageLimits(request_limit=worker_requests),
+            usage_limits=worker_limits,
             contain_errors=True,
             keep_partial_output=True,
         )
@@ -199,7 +244,7 @@ async def open_lead(
     def coding(instructions: str, workers: list[SubAgent[None]]) -> list[AgentCapability[None]]:
         return [
             Coder[None](
-                autonomy="max",
+                autonomy="high",  # Beyond that, it is told to guess instead of ask.
                 instructions=instructions,
                 skills=False,  # It would drop its own once there are others.
                 sub_agents=SubAgents(agents=workers) if workers else False,
@@ -252,14 +297,3 @@ async def _brief_and_skills(assignment: Assignment) -> tuple[str, list[Skills[No
 
 def _names_in(skills: Path) -> set[str]:
     return {file.parent.name for file in skills.glob("*/SKILL.md")}
-
-
-def _after_each_tool(call: Callable[[], Awaitable[None]]) -> Hooks[None]:
-    hooks = Hooks[None]()
-
-    @hooks.on.after_tool_execute
-    async def _(_ctx: RunContext[None], *, result: object, **_call: object) -> object:
-        await call()
-        return result
-
-    return hooks

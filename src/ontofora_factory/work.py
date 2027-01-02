@@ -10,23 +10,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import logfire
-from pydantic_ai.workspaces import Workspace, WorkspaceError
 lazy from pydantic_ai.models import Model
+lazy from pydantic_ai.workspaces import Workspace
 
 from ontofora_factory.agents.lead import Answer, Assignment, Lead, LeadFailedError, open_lead
 from ontofora_factory.judge import ChecksOutcome, Judge
 from ontofora_factory.process import locked, stoppable
 from ontofora_factory.refusal import RefusedError
-from ontofora_factory.stages import RUNNABLE, Stage
+from ontofora_factory.stages import MERGE, RUNNABLE, Stage
+from ontofora_factory.text import printable
 from ontofora_factory.tickets import TICKETS_FOLDER, Ticket, Tickets, Turn
 from ontofora_factory.tickets.handoff import Handoff, read_handoff
-from ontofora_factory.workspace import OpenWorkspace, run, set_up
+from ontofora_factory.workspace import OpenWorkspace, read_file, run, set_up
 lazy from ontofora_factory.git.pull_requests import PullRequests
 lazy from ontofora_factory.git.repository import Branch, Repository
 lazy from ontofora_factory.settings import Settings
+lazy from ontofora_factory.stages import Next
 
 _REPAIRS = 2
 """How often work goes back to the lead, before a person has to look at it."""
+_LAST_SECONDS = 60
+"""To take out what is left in a workspace, which may answer no more when a session fails."""
 
 
 @dataclass(frozen=True)
@@ -96,9 +100,10 @@ class _Publication:
     commits: str | None = None
     checks: ChecksOutcome | None = None
     pull_request: str | None = None
-    is_pushed: bool = False
-    problem: str | None = None
-    """Why the commits are not on GitHub, or their pull request is not opened or updated."""
+    problem: str = ""
+    """What is not on GitHub and why, as a section of the handoff."""
+    person: str = ""
+    """What a person has to do about that."""
 
 
 @dataclass
@@ -116,6 +121,8 @@ class _Session:
     _lead: Lead | None = None
     _handoff: Handoff | None = None
     """The last that the lead gave."""
+    _limit: str | None = None
+    """The part of the budget that was used up, if one was."""
     _pull_request_body: str = ""
 
     _fetch_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -134,7 +141,7 @@ class _Session:
         except Exception as error:  # noqa: BLE001 - no fault may leave the ticket running.
             logfire.exception("The session failed")
             problem = f"Factory failed: {error or type(error).__name__}"
-        handoff = self._final_handoff(problem, self._publish())
+        handoff = self._final_handoff(problem, self._publish(problem))
         self._hand_over(handoff)
         return handoff
 
@@ -152,12 +159,15 @@ class _Session:
                 except BaseException:
                     # Only after a failure. Otherwise the judge has looked, and a commit that came
                     # later would pass as judged.
-                    await self._fetch_commits(workspace)
+                    with suppress(TimeoutError):
+                        async with asyncio.timeout(_LAST_SECONDS):
+                            await self._fetch_commits(workspace)
                     raise
                 finally:
-                    with suppress(OSError, WorkspaceError):
-                        body = await workspace.read_bytes(self._pull_request_file)
-                        self._pull_request_body = body.decode(errors="replace")
+                    with suppress(OSError):
+                        async with asyncio.timeout(_LAST_SECONDS):
+                            body = await read_file(workspace, self._pull_request_file)
+                            self._pull_request_body = printable(body.decode(errors="replace"))
 
     async def _prepare(self, workspace: Workspace) -> None:
         """Put the repository, the ticket and the project's tools in an empty workspace."""
@@ -177,7 +187,7 @@ class _Session:
             workspace,
             self._assignment(main_copy),
             after_tool=lambda: self._fetch_commits(workspace),
-            conversations=self._record_folder / "conversations",
+            conversations=self._record_folder / "conversations.db",
         ) as self._lead:
             problem = await self._take_answer(await self._lead.work(), workspace)
             for _ in range(_REPAIRS):
@@ -193,92 +203,88 @@ class _Session:
             ticket_folder=self._ticket_folder,
             pull_request_file=self._pull_request_file,
             branch=self.branch.name,
-            skill=RUNNABLE[self.stage].skill,
-            rights=RUNNABLE[self.stage].rights,
+            skill=self.stage.skill,
+            rights=RUNNABLE[self.stage],
             main_copy=main_copy,
-            requests=self.factory.settings.requests,
-            minutes=self.factory.settings.minutes,
+            budget=self.factory.settings,
         )
 
     async def _take_answer(self, answer: Answer, workspace: Workspace) -> str | None:
         """Fetch the commits, keep the handoff, and return the first problem with them, if any."""
         await self._fetch_commits(workspace)
-        if answer.used_up is not None:
-            logfire.notice("The budget is used up: no {part} are left", part=answer.used_up)
+        if answer.limit is not None:
+            self._limit = answer.limit
+            logfire.notice("The budget is used up: {limit}", limit=answer.limit)
         if answer.text is None:
-            return "Your budget is used up. Commit what is worth keeping, and say what is not done."
+            return f"The budget of {answer.limit} was used up before there was a handoff."
         try:
             self._handoff = read_handoff(answer.text)
         except ValueError as error:
-            return f"Your last answer is no handoff: {error}."
-        if answer.used_up is not None and not self._handoff.person:
-            self._handoff.person = f"decide whether to go on: its {answer.used_up} were used up"
+            return f"The last answer is no handoff: {error}."
         return await self._judge.first_problem(workspace, self._handoff)
 
     async def _fetch_commits(self, workspace: Workspace) -> None:
         """Bring new commits out of the workspace. The judge reports those that did not come."""
         async with self._fetch_lock:  # Workers can call tools at the same time.
-            with suppress(OSError, WorkspaceError):
+            with suppress(OSError):
                 if await self.branch.fetch_from(workspace):
                     head = self.branch.head[:7]
                     logfire.notice("Commit {head} is out of the workspace", head=head)
 
-    def _publish(self) -> _Publication:
+    def _publish(self, problem: str | None) -> _Publication:
         """Push the commits and write the pull request, if they may leave. Never raises."""
         publication = _Publication()
         if self._lead is None:
             return publication  # Nobody worked on it.
         branch = self.branch
+        is_pushed = False
         try:
             has_commits = branch.head != branch.start_commit
             if has_commits:
                 publication.commits = f"{branch.start_commit[:7]}..{branch.head[:7]}"
             if has_commits or self._judge.checks_outcome != ChecksOutcome.NOT_RUN:
                 publication.checks = self._judge.checks_outcome
-            publication.problem = self._judge.why_unpublishable()
-            if publication.problem is None:
+            why = self._judge.why_unpublishable()
+            if why is None:
                 branch.push()
-                publication.is_pushed = True
+                is_pushed = True
                 if branch.differs_from_main():
                     publication.pull_request = self.factory.pull_requests.open_or_update(
                         branch.name, self.ticket.title, self._pull_request_body
                     )
                     logfire.notice("Pull request: {url}", url=publication.pull_request)
         except Exception as error:  # noqa: BLE001 - the handoff still has to get on the ticket.
-            publication.problem = f"Publishing failed: {error}"
+            why = str(error) or type(error).__name__
+        if why is not None and is_pushed:
+            publication.person = "see why the pull request failed"
+            publication.problem = (
+                "## Pull request not written\n\nThe commits are pushed, but their pull request is "
+                f"not opened or updated: {why}"
+            )
+        elif why is not None:
+            publication.person = "see why the commits were not published"
+            publication.problem = (
+                f"## Not published\n\n{'' if why == problem else f'{why}\n\n'}The commits are in "
+                f"factory's clone:\n\n```sh\ngit fetch {branch.clone} {branch.ref}\n```"
+            )
         return publication
 
     def _final_handoff(self, problem: str | None, publication: _Publication) -> Handoff:
         """The lead's handoff, or else one of factory's, with what factory knows and found."""
         handoff = self._handoff or Handoff(
-            next=self.stage,
-            person="see why the session ended, then start it again",
-            text="Factory wrote this, as the lead left no handoff.",
+            next=self.stage, text="Factory wrote this, as the lead left no handoff."
         )
-        following, person, text = handoff.next, handoff.person, handoff.text.strip()
-        if problem is not None:
-            following = self.stage
-            person = person or "see what is still wrong, then start it again"
-            text += f"\n\n## What factory found\n\n{problem}"
-        if publication.problem is not None and publication.is_pushed:
-            person = person or "see why the pull request failed"
-            text += (
-                "\n\n## Pull request not written\n\nThe commits are pushed, "
-                f"but their pull request is not opened or updated. {publication.problem}"
-            )
-        elif publication.problem is not None:
-            person = person or "see why the commits were not published"
-            why = "" if publication.problem == problem else f"{publication.problem}\n\n"
-            text += (
-                f"\n\n## Not published\n\n{why}The commits are in factory's clone:\n\n"
-                f"```sh\ngit fetch {self.branch.clone} {self.branch.ref}\n```"
-            )
-        if following is not None and not person:
-            person = _how_to_go_on(self.stage, following)
+        following = handoff.next if problem is None else self.stage
+        person = handoff.person or publication.person
+        if not person and problem is not None:
+            person = "see what went wrong, then start it again"
+        if not person and self._limit is not None and following == self.stage:
+            person = f"decide whether to go on: the budget of {self._limit} was used up"
+        found = problem and f"## What factory found\n\n{problem}"
         facts = {
             "next": following,
-            "person": person,
-            "text": text,
+            "person": person or _how_to_go_on(self.ticket.number, self.stage, following),
+            "text": "\n\n".join(filter(None, [handoff.text.strip(), found, publication.problem])),
             "stage": self.stage,
             "session": self.name,
             "commits": publication.commits,
@@ -292,9 +298,10 @@ class _Session:
     def _hand_over(self, handoff: Handoff) -> None:
         """Put the handoff on the ticket and in the record. Each is tried, also if another fails."""
         tickets, number = self.factory.tickets, self.ticket.number
+        following = None if handoff.next == MERGE else Stage(handoff.next)
         for step in (
             lambda: tickets.comment(number, handoff.markdown()),
-            lambda: tickets.mark(number, Turn.PERSON, handoff.next),
+            lambda: tickets.mark(number, Turn.PERSON, following),
             lambda: self._write_record(handoff),
         ):
             try:
@@ -319,8 +326,12 @@ class _Session:
 
     @cached_property
     def _judge(self) -> Judge:
-        rights = RUNNABLE[self.stage].rights
-        return Judge(self.branch, rights, self._pull_request_file, self.factory.open_workspace)
+        return Judge(
+            self.branch,
+            RUNNABLE[self.stage],
+            self._pull_request_file,
+            self.factory.open_workspace,
+        )
 
     @property
     def _record_folder(self) -> Path:
@@ -339,9 +350,14 @@ def _stage_choices() -> str:
     return " or ".join(f"`{stage}`" for stage in RUNNABLE)
 
 
-def _how_to_go_on(stage: Stage, following: Stage) -> str:
+def _how_to_go_on(number: int, stage: Stage, following: Next) -> str:
     """What a person does when the lead asks nothing of them, as no stage follows by itself yet."""
-    agree = "agree to the design, then " if stage is Stage.DESIGN else ""
+    goes_on = following in {Stage.BUILD, Stage.REVIEW, MERGE}
+    agree = "agree to the design, then " if stage is Stage.DESIGN and goes_on else ""
+    if following == MERGE:
+        return f"{agree}judge the pull request, and merge it"
+    following = Stage(following)
     if following in RUNNABLE:
         return f"{agree}start `{following}`"
-    return f"{agree}do the `{following}` by hand, as factory cannot do that yet"
+    by_hand = f"do the `{following}` by hand, with `/{following.skill} {number}`"
+    return f"{agree}{by_hand}, as factory cannot do that yet"

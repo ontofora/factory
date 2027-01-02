@@ -89,6 +89,8 @@ class Bench:
     """All that the agent that moved last had in its conversation."""
     opened: int = 0
     """How many workspaces were made."""
+    is_priced: bool = False
+    """Whether the price of the model is known. Its answers then cost next to nothing."""
 
     @property
     def clone(self) -> Path:
@@ -114,6 +116,12 @@ class Bench:
     def pushed(self, branch: str = "7-late-fee") -> list[str]:
         """The messages of the commits that a branch has on the remote, beyond `main`."""
         return git(self.origin, "log", "--format=%s", f"main..{branch}").splitlines()
+
+    def publish(self, message: str) -> None:
+        """Commit all that changed in the person's clone but the tickets, and push it."""
+        git(self.clone, "add", ".", ":!.local")
+        git(self.clone, "commit", "-qm", message)
+        git(self.clone, "push", "-q")
 
     @property
     def _workspace_environment(self) -> dict[str, str]:
@@ -155,9 +163,10 @@ class Bench:
                 elif isinstance(part, TextPart):
                     yield part.content
 
+        name = "claude-opus-5-6" if self.is_priced else "scripted"
         return Factory(
             settings=self.settings,
-            model=FunctionModel(respond, stream_function=stream),
+            model=FunctionModel(respond, stream_function=stream, model_name=name),
             tickets=FileTickets(self.clone),
             repository=Repository(self.state / "clone.git", self.clone),
             pull_requests=self.pulls,
