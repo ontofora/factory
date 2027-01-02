@@ -14,10 +14,10 @@ _STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # The last is a closed 
 
 @contextmanager
 def locked(file: Path, *, wait: bool) -> Generator[None]:
-    """Hold a lock on the host. It ends with the process, so a crash leaves none.
+    """Hold a lock on this file. The lock ends with the process, so a crash leaves none.
 
     Raises:
-        BlockingIOError: Another process has it, and we do not wait.
+        BlockingIOError: Another process has the lock, and `wait` is false.
     """
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("w") as lock:
@@ -26,7 +26,10 @@ def locked(file: Path, *, wait: bool) -> Generator[None]:
 
 
 async def stoppable[T](work: Awaitable[T]) -> T:
-    """Do it, and cancel it at the first Ctrl-C only: a second would stop the tidying up."""
+    """Await the work, and cancel it at the first Ctrl-C, or other signal to stop.
+
+    Later signals do nothing, so that the work can end in order.
+    """
     loop = asyncio.get_running_loop()
     task = asyncio.current_task()
     stopping = False
@@ -38,7 +41,7 @@ async def stoppable[T](work: Awaitable[T]) -> T:
             task.cancel()
             logfire.notice("Stopping: the commits are kept, which takes a moment")
 
-    for one in _STOPS:
-        if signal.getsignal(one) is not signal.SIG_IGN:  # As `nohup` sets it, to go on.
-            loop.add_signal_handler(one, stop)
+    for number in _STOPS:
+        if signal.getsignal(number) is not signal.SIG_IGN:  # As `nohup` sets it, to go on.
+            loop.add_signal_handler(number, stop)
     return await work

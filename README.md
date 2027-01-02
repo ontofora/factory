@@ -23,7 +23,7 @@ factory start 5 --stage build
 
 An agent works on it in a new small VM: it can reach package registries and little else, and has none of your keys. It has the repository's `just setup` and `just ci` to work with, and factory runs `just ci` once more on a clean copy. What you get is a draft pull request, and a handoff on the ticket that says what you do next. To answer it, write a file beside it, such as `comments/2.md`, and start again.
 
-Factory uses Claude Code's own login, and stops a session at 100 requests or 60 minutes. Another model, budget, or additional hosts that it may reach, go in `~/.config/factory/config.toml` ([the settings](docs/qms/spec-settings.md)).
+Factory uses Claude Code's own login, and stops a session at 100 requests or 60 minutes, and a few more when its work needs repair. Another model or budget, and more domains that a session may reach, go in `~/.config/factory/config.toml` ([the settings](docs/qms/spec-settings.md)).
 
 So far, factory does the stages `design` and `build`, one ticket at a time. [The stages](docs/qms/spec-stages.md) says what comes next.
 

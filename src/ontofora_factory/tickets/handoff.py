@@ -12,21 +12,34 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # In a terminal, these 
 
 
 class Handoff(BaseModel):
-    """A handoff: who is next, the facts of the session, and the text."""
+    """Who goes on, the facts of the session, and the text.
+
+    A lead gives `next`, `person` and `text`. The rest is what factory knows.
+    """
 
     model_config = ConfigDict(extra="ignore", coerce_numbers_to_str=True)
 
     next: Stage | None = None
+    """The stage that comes next, or `None` when only a person has something left to do."""
     person: str = ""
+    """What a person has to do first, if anything."""
     stage: Stage | None = None
+    """The one that the session did."""
     commits: str | None = None
+    """What the session added, as git writes a range: the commit before, `..`, and the last."""
     checks: str | None = None
+    """What came of the project's checks on the last commit: `passed`, `failed` or `not run`."""
     pull_request: str | None = None
+    """Its URL."""
     session: str | None = None
     requests: int | None = None
     minutes: int | None = None
     cost: float | None = None
+    """In dollars."""
     text: str = Field(default="", exclude=True)
+    """The Markdown after the fields."""
+    is_from_lead: bool = Field(default=False, exclude=True)
+    """Whether a lead gave it. Factory writes one when no lead did."""
 
     @model_validator(mode="after")
     def _says_who_is_next(self) -> Self:
@@ -42,19 +55,26 @@ class Handoff(BaseModel):
 
 
 def read_handoff(answer: str) -> Handoff:
-    """The handoff in the last answer of any agent.
+    """Read the handoff in the last answer of a lead.
 
     Raises:
-        ValueError: It is not one. The message says why, for the agent that wrote it.
+        ValueError: There is none. The message says why, for the lead.
     """
     opening = re.search(r"^---[ \t]*$", answer, re.MULTILINE)
     # Some models say a few words first, which are not for the ticket.
     fields, text = frontmatter.split(answer[opening.start() :] if opening else answer)
     try:
-        return Handoff.model_validate({**fields, "text": text})
+        return Handoff.model_validate(
+            {
+                "next": fields.get("next"),
+                "person": fields.get("person") or "",
+                "text": text,
+                "is_from_lead": True,
+            }
+        )
     except ValidationError as error:
         problems = (
-            ": ".join([*map(str, one["loc"]), one["msg"].removeprefix("Value error, ")])
-            for one in error.errors()
+            ": ".join([*map(str, problem["loc"]), problem["msg"].removeprefix("Value error, ")])
+            for problem in error.errors()
         )
         raise ValueError("; ".join(problems)) from error

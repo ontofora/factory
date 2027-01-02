@@ -1,5 +1,6 @@
 """A project with a remote, and a factory that works on it without a small VM, a model or GitHub."""
 
+import os
 import shutil
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -33,9 +34,10 @@ labels: ["mine", "factory:ready", "factory:stage:build"]
 No fee.
 """
 DONE = "---\nnext: review\n---\n\nNo fee on holidays any more.\n"
-TEXT = ".local/tickets/7-late-fee/pull-request.md"
+PULL_REQUEST_FILE = ".local/tickets/7-late-fee/pull-request.md"
 WORK = (
-    f"echo free > fee.txt && git add fee.txt && git commit -qm 'feat: no fee' && echo Free > {TEXT}"
+    "echo free > fee.txt && git add fee.txt && git commit -qm 'feat: no fee' "
+    f"&& echo Free > {PULL_REQUEST_FILE}"
 )
 
 
@@ -64,7 +66,7 @@ class Pulls(PullRequests):
         return self.open.get(branch)
 
     @override
-    def write(self, branch: str, title: str, body: str) -> str:
+    def open_or_update(self, branch: str, title: str, body: str) -> str:
         if self.refuses:
             raise OSError(self.refuses)
         text = body or (self.open[branch].body if branch in self.open else "No text.")
@@ -83,6 +85,8 @@ class Bench:
     """What the lead was asked, each time."""
     told: list[str] = field(default_factory=list)
     """The instructions of each agent, in the order in which they came to work."""
+    known: str = ""
+    """All that the agent that moved last had in its conversation."""
     opened: int = 0
     """How many workspaces were made."""
 
@@ -99,6 +103,11 @@ class Bench:
         return self.folder / "state"
 
     @property
+    def programs(self) -> Path:
+        """Found first in a workspace. A `mise` that installs nothing is there, as it is slow."""
+        return self.folder / "programs"
+
+    @property
     def ticket(self) -> Path:
         return self.clone / ".local/tickets/7-late-fee"
 
@@ -106,12 +115,20 @@ class Bench:
         """The messages of the commits that a branch has on the remote, beyond `main`."""
         return git(self.origin, "log", "--format=%s", f"main..{branch}").splitlines()
 
+    @property
+    def _workspace_environment(self) -> dict[str, str]:
+        """Leaves out a person's git configuration: agents would sign commits with their key."""
+        git_configuration = {
+            name: value for name, value in os.environ.items() if name.startswith("GIT_CONFIG_")
+        }
+        return {"PATH": f"{self.programs}:{os.environ['PATH']}", **git_configuration}
+
     @asynccontextmanager
     async def open_workspace(self) -> AsyncGenerator[Workspace]:
         self.opened += 1
         folder = Path(mkdtemp(prefix="workspace-", dir=self.folder))
         try:
-            yield Workspace(LocalWorkspaceBackend(folder, env={"MISE_TRUSTED_CONFIG_PATHS": "/"}))
+            yield Workspace(LocalWorkspaceBackend(folder, env=self._workspace_environment))
         finally:
             shutil.rmtree(folder)
 
@@ -122,6 +139,7 @@ class Bench:
         def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             if (told := info.instructions or "") not in self.told:
                 self.told.append(told)
+            self.known = str(messages)
             last = messages[-1].parts[-1]
             if last.part_kind == "user-prompt" and "<system>" not in str(last.content):
                 self.asked.append(str(last.content))
@@ -144,8 +162,8 @@ class Bench:
             repository=Repository(self.state / "clone.git", self.clone),
             pull_requests=self.pulls,
             open_workspace=self.open_workspace,
-            state=self.state,
+            state_folder=self.state,
         )
 
-    def start(self, *moves: Move, stage: Stage | None = None) -> tuple[Handoff, bool]:
-        return self.factory(*moves).start(7, stage)
+    def start(self, *moves: Move, stage: Stage | None = None) -> Handoff:
+        return self.factory(*moves).work_on(7, stage)

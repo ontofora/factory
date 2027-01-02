@@ -1,5 +1,8 @@
-"""Why factory does not start: the one error that is meant for a person."""
+"""The error of what a person has to put right."""
 
 
 class RefusedError(Exception):
-    """Nothing was started or changed. Its message says why, and what to do about it."""
+    """Factory cannot go on until a person does something. The message says why, and what.
+
+    Before a session starts, it ends the command: the ticket and the remote are as they were.
+    """

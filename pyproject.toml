@@ -44,3 +44,8 @@ dev = [
     "vulture",
     "zensical", # Builds docs/site.
 ]
+
+[tool.mutmut] # It reads no file of its own.
+# These mostly change the words of a message, which no test should hold.
+# They also change keys and commands, so those are left to the ordinary tests.
+disable_mutation_types = ["string.wrap", "string.lower", "string.upper"]

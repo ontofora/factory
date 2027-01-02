@@ -6,12 +6,12 @@ from typing import Protocol, override
 
 from ontofora_factory.git.commands import gh
 
-_NO_TEXT = "The session left no text for this."
+_NO_BODY = "The session left no text for this."
 
 
 @dataclass(frozen=True)
 class PullRequest:
-    """One that is open."""
+    """An open pull request."""
 
     url: str
     body: str
@@ -21,17 +21,17 @@ class PullRequests(Protocol):
     """The pull requests of one repository."""
 
     def find(self, branch: str) -> PullRequest | None:
-        """The one that is open for this branch.
+        """Find the open pull request of a branch, if there is one.
 
         Raises:
             OSError: There is no connection or login.
         """
         ...
 
-    def write(self, branch: str, title: str, body: str) -> str:
-        """Open one as a draft, or replace the text of the one that is open. Gives its address.
+    def open_or_update(self, branch: str, title: str, body: str) -> str:
+        """Open a draft, or replace the body of the pull request that is open. Returns its URL.
 
-        Without a body, one that is open keeps the text that it has.
+        With an empty body, an open pull request keeps the one that it has.
 
         Raises:
             OSError: It was refused, or there is no connection or login.
@@ -40,30 +40,31 @@ class PullRequests(Protocol):
 
 
 @dataclass(frozen=True)
-class GitHub(PullRequests):
-    """Those of `owner/name` on GitHub."""
+class GitHubPullRequests(PullRequests):
+    """The pull requests of one repository on GitHub."""
 
     repository: str
+    """Its `owner/name`."""
 
     @override
     def find(self, branch: str) -> PullRequest | None:
-        """Look it up by the name of its branch."""
+        """Ask `gh` for it, and leave out those from forks."""
         fields = ("--json", "url,body,isCrossRepository")
-        found = json.loads(self._gh("list", "--state", "open", "--head", branch, *fields))
+        listed = json.loads(self._gh("list", "--state", "open", "--head", branch, *fields))
         # Anyone can open one from a fork, with a branch of the same name.
-        ours = [one for one in found if not one["isCrossRepository"]]
-        return PullRequest(ours[0]["url"], ours[0]["body"]) if ours else None
+        own = [each for each in listed if not each["isCrossRepository"]]
+        return PullRequest(own[0]["url"], own[0]["body"]) if own else None
 
     @override
-    def write(self, branch: str, title: str, body: str) -> str:
-        """Create or edit it."""
-        there = self.find(branch)
-        if there and body:
-            self._gh("edit", there.url, "--body-file", "-", text=body)
-        if there:
-            return there.url
+    def open_or_update(self, branch: str, title: str, body: str) -> str:
+        """Create or edit it with `gh`."""
+        existing = self.find(branch)
+        if existing and body:
+            self._gh("edit", existing.url, "--body-file", "-", stdin=body)
+        if existing:
+            return existing.url
         options = ("--draft", "--head", branch, "--title", title, "--body-file", "-")
-        return self._gh("create", *options, text=body or _NO_TEXT).splitlines()[-1]
+        return self._gh("create", *options, stdin=body or _NO_BODY).splitlines()[-1]
 
-    def _gh(self, command: str, *arguments: str, text: str = "") -> str:
-        return gh("pr", command, "--repo", self.repository, *arguments, text=text)
+    def _gh(self, command: str, *arguments: str, stdin: str = "") -> str:
+        return gh("pr", command, "--repo", self.repository, *arguments, stdin=stdin)

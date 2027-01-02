@@ -65,11 +65,11 @@ def test_spec_commands__a_second_ctrl_c_changes_nothing(
             os.kill(os.getpid(), signal.SIGINT)
         return "$ sleep 10"
 
-    def write(*_: str) -> str:
+    def interrupted(*_: str) -> str:
         os.kill(os.getpid(), signal.SIGINT)
         return "https://example.com"
 
-    monkeypatch.setattr(bench.pulls, "write", write)
+    monkeypatch.setattr(bench.pulls, "open_or_update", interrupted)
     monkeypatch.setattr(cli, "_factory", lambda: bench.factory(f"$ {WORK}", interrupt))
 
     result = CliRunner().invoke(app, ["start", "7"])
@@ -92,7 +92,7 @@ def test_spec_commands__a_line_is_shown_whole(
     assert "https://example.com/Reset a password on holidays" in result.stdout
 
 
-def test_spec_commands__in_a_clone_without_the_ticket(
+def test_spec_commands__a_ticket_that_is_not_there_is_refused(
     bench: Bench, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(bench.clone)
@@ -125,19 +125,21 @@ def test_spec_commands__a_step_is_shown_when_it_is_done(bench: Bench) -> None:
     assert b"Done" in shown
 
 
-def test_the_version() -> None:
+def test_the_version_is_printed() -> None:
     assert CliRunner().invoke(app, ["--version"]).stdout.strip()[0].isdigit()
 
 
-def test_spec_settings__a_host_needs_none(home: Path) -> None:
+def test_spec_settings__defaults_without_a_config_file(home: Path) -> None:
     assert home.exists()
     assert read_settings() == Settings()
 
 
 def test_spec_settings__the_host_decides(home: Path) -> None:
-    (home / "config/factory/config.toml").write_text('model = "zai:glm-5.4"\nminutes = 5\n')
+    (home / "config/factory/config.toml").write_text(
+        'model = "zai:glm-5.4"\ndomains = ["go.dev"]\n'
+    )
 
-    assert read_settings() == Settings(model="zai:glm-5.4", minutes=5)
+    assert read_settings() == Settings(model="zai:glm-5.4", domains=("go.dev",))
 
 
 @pytest.mark.parametrize("text", ["hours = 5", "minutes = 0", "minutes"])

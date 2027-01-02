@@ -13,7 +13,7 @@ import pydantic_ai
 import typer
 
 from ontofora_factory.agents.models import model_of
-from ontofora_factory.git.pull_requests import GitHub
+from ontofora_factory.git.pull_requests import GitHubPullRequests
 from ontofora_factory.git.repository import Repository, name_of, root_of
 from ontofora_factory.refusal import RefusedError
 from ontofora_factory.settings import read_settings, state_folder
@@ -52,30 +52,30 @@ def main(
 
 @app.command()
 def start(
-    ticket: Annotated[int, typer.Argument(help="Its number, in the clone that you are in.")],
+    ticket: Annotated[int, typer.Argument(help="The number of a ticket in the current clone.")],
     *,
     stage: Annotated[
-        Stage | None, typer.Option(help="Another stage than the one the ticket is in.")
+        Stage | None, typer.Option(help="The stage to do, instead of the one the ticket is in.")
     ] = None,
 ) -> None:
     """Work on a ticket until it is a person's turn. Exit code 1 when no lead left a handoff."""
     _show_events()
     try:
-        handoff, own = _factory().start(ticket, stage)
+        handoff = _factory().work_on(ticket, stage)
     except RefusedError as error:
         typer.echo(f"factory: {error}", err=True)
         raise typer.Exit(1) from error
     typer.echo(f"\n{handoff.markdown()}", nl=False)
-    raise typer.Exit(0 if own else 1)
+    raise typer.Exit(0 if handoff.is_from_lead else 1)
 
 
-def _kept(match: logfire.ScrubMatch) -> object:
+def _unscrubbed(match: logfire.ScrubMatch) -> object:
     """Keep factory's own lines whole. Logfire hides what looks like a secret in all others."""
     return match.value if match.path[-1] in {"message", "title", "url", "why", "error"} else None
 
 
 def _factory() -> Factory:
-    """What works on the repository of the current folder."""
+    """Put together the factory for the repository of the current folder."""
     clone = root_of(Path())
     settings = read_settings()
     name = name_of(clone)
@@ -85,9 +85,9 @@ def _factory() -> Factory:
         model=model_of(settings),
         tickets=FileTickets(clone),
         repository=Repository(state / "clone.git", clone),
-        pull_requests=GitHub(name),
-        open_workspace=partial(small_vm, settings.hosts),
-        state=state,
+        pull_requests=GitHubPullRequests(name),
+        open_workspace=partial(small_vm, settings.domains),
+        state_folder=state,
     )
 
 
@@ -103,7 +103,7 @@ def _show_events() -> None:
         data_dir="/nonexistent",
         service_name="factory",
         inspect_arguments=False,  # Else it reads our source for each line, changed or not.
-        scrubbing=logfire.ScrubbingOptions(callback=_kept),
+        scrubbing=logfire.ScrubbingOptions(callback=_unscrubbed),
         console=logfire.ConsoleOptions(
             span_style="simple",
             include_tags=False,

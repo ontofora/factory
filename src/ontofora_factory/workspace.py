@@ -1,8 +1,8 @@
-"""The small VM that a session works in, and what every workspace needs before that."""
+"""The small VM that a session works in, and how to set up any workspace and run scripts in it."""
 
 import asyncio
-from contextlib import asynccontextmanager
-lazy from collections.abc import AsyncGenerator, Iterable
+from collections.abc import AsyncGenerator, Callable, Iterable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 import logfire
 from pydantic_ai.workspaces import Workspace, WorkspaceError
@@ -12,7 +12,7 @@ from smol import ConnectOptions, Machine, MachineConfig, ResourceSpec, SmolError
 _LOCAL = ConnectOptions(target="local")
 _LABELS = {"made-by": "ontofora-factory"}
 _IMAGE = "buildpack-deps:trixie"
-_SECONDS = 1800  # What takes longer, such as a check, hangs.
+_TIMEOUT_SECONDS = 1800  # For one script. Checks that take longer are taken to hang.
 _FOLDER = "/work/repository"
 _HOME = "/root"
 _PATHS = (
@@ -28,7 +28,7 @@ _ENVIRONMENT = {
     "MISE_TRUSTED_CONFIG_PATHS": "/",
 }
 # Where tools and packages come from, each with its subdomains (`dec-sessions-in-small-vms`).
-_HOSTS = [
+_DOMAINS = [
     "cloudflarestorage.com",
     "cloudfront.net",
     "crates.io",
@@ -48,21 +48,24 @@ _HOSTS = [
     "sigstore.dev",
 ]
 # For a project that names no tools itself, and for git hooks, which run uv outside the project.
-_TOOLS = """
+_INSTALL_TOOLS = """
 curl --fail --silent --show-error --location https://mise.run | sh
 mise use --quiet --global uv just
 """
 
+type OpenWorkspace = Callable[[], AbstractAsyncContextManager[Workspace]]
+"""Makes a new, empty workspace, and throws it away at the end."""
+
 
 @asynccontextmanager
-async def small_vm(hosts: Iterable[str] = ()) -> AsyncGenerator[Workspace]:
-    """A new machine of its own, with an empty folder, that is removed at the end.
+async def small_vm(domains: Iterable[str] = ()) -> AsyncGenerator[Workspace]:
+    """A workspace in a new machine of its own, which is removed at the end.
 
-    It reaches the places that tools come from and these hosts, and nothing else: not the host that
-    it runs on, nor the network around it (`req-workspace-closed`).
+    It reaches the domains that tools come from, and those given here. All else is closed to it,
+    the host and the network around that included (`req-workspace-closed`).
     """
     resources = ResourceSpec(
-        cpus=4, memory_mb=8192, storage_gb=30, overlay_gb=30, allow_hosts=[*_HOSTS, *hosts]
+        cpus=4, memory_mb=8192, storage_gb=30, overlay_gb=30, allow_hosts=[*_DOMAINS, *domains]
     )
     config = MachineConfig(
         image=_IMAGE, command=["sleep", "infinity"], labels=_LABELS, resources=resources
@@ -76,7 +79,7 @@ async def small_vm(hosts: Iterable[str] = ()) -> AsyncGenerator[Workspace]:
     try:
         backend = SmolSandboxBackend(sandbox=machine, working_dir=_FOLDER, env=_ENVIRONMENT)
         workspace = Workspace(backend)
-        await run(workspace, _TOOLS)
+        await run(workspace, _INSTALL_TOOLS)
         yield workspace
     finally:
         try:
@@ -88,22 +91,22 @@ async def small_vm(hosts: Iterable[str] = ()) -> AsyncGenerator[Workspace]:
 
 
 async def set_up(workspace: Workspace) -> None:
-    """Install the project's tools and dependencies, as its people do in a new clone.
+    """Install the project's tools and dependencies, as people do in a new clone.
 
     Raises:
-        OSError: That failed.
+        OSError: It failed.
     """
     await run(workspace, "exec 2>&1; mise install --quiet && just setup")
 
 
 async def run(workspace: Workspace, script: str, **env: str) -> str:
-    """What a script printed that has to work.
+    """Run a Bash script to its end, and return what it printed.
 
     Raises:
-        OSError: It did not. The message is the end of what it said.
+        OSError: It failed, with the end of what it printed as the message, or took too long.
     """
     try:
-        result = await workspace.run(["bash", "-euc", script], env=env, timeout=_SECONDS)
+        result = await workspace.run(["bash", "-euc", script], env=env, timeout=_TIMEOUT_SECONDS)
     except (SmolError, WorkspaceError) as error:  # Such as too much output, or a script that hangs.
         raise OSError(str(error)) from error
     if result.exit_code:

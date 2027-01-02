@@ -6,15 +6,15 @@ from typing import Protocol
 
 lazy from ontofora_factory.stages import Stage
 
-THREAD = ".local/tickets"
-"""Where a session finds its thread in the workspace, from the root of the repository."""
+TICKETS_FOLDER = ".local/tickets"
+"""Where a session finds the files of tickets, from the root of the repository."""
 
 
-class State(StrEnum):
+class Turn(StrEnum):
     """Whose turn it is, as a label of the ticket (`spec-ticket`)."""
 
-    RUNNING = "factory:running"
-    WAITING = "factory:waiting"
+    FACTORY = "factory:running"
+    PERSON = "factory:waiting"
 
 
 @dataclass(frozen=True)
@@ -23,34 +23,45 @@ class Ticket:
 
     number: int
     name: str
-    """Its number and a few words, such as `7-late-fee`: also the name of its branch."""
+    """Its number and a few words, such as `7-late-fee`. A new branch gets the same name."""
     title: str
     stage: Stage | None
-    """The stage that comes next, if someone said so."""
+    """The stage that it is in, or comes to next, if someone said so."""
 
 
 class Tickets(Protocol):
     """The tickets of one repository."""
 
     def read(self, number: int) -> Ticket:
-        """The ticket.
+        """Read a ticket.
 
         Raises:
             RefusedError: There is no such ticket, or it cannot be read.
         """
         ...
 
-    def thread(self, number: int) -> dict[str, bytes]:
+    def files(self, number: int) -> dict[str, bytes]:
         """The ticket, its parent and what blocks it, as the files of `spec-local-tickets`.
 
-        By their path from `THREAD`.
+        By their path in `TICKETS_FOLDER`.
+
+        Raises:
+            RefusedError: As for `read`.
         """
         ...
 
-    def mark(self, number: int, state: State, stage: Stage | None) -> None:
-        """Say whose turn it is and which stage runs or comes next, in place of what was said."""
+    def mark(self, number: int, turn: Turn, stage: Stage | None) -> None:
+        """Say whose turn it is, and which stage runs or comes next, in place of what was said.
+
+        Raises:
+            RefusedError: As for `read`.
+        """
         ...
 
     def comment(self, number: int, text: str) -> None:
-        """Add a comment of factory's, which may open with frontmatter."""
+        """Add a comment of factory's, which may open with frontmatter.
+
+        Raises:
+            RefusedError: As for `read`.
+        """
         ...

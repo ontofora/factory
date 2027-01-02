@@ -16,6 +16,13 @@ _Avoid_: step, phase
 The work of one **lead** in one **stage**, until it leaves a result. A **ticket** takes one or more.
 _Avoid_: run, which in PydanticAI is one call of an agent; job
 
+**Budget**:
+The model requests and the minutes that one **session** may take, its **workers** included.
+_Avoid_: limit, for the whole of it
+
+**Checks**:
+What a project itself runs to see whether a change is sound: its `just setup` and `just ci`.
+
 **Handoff**:
 What a **session** writes on the **ticket** for whoever goes on: a person, or an agent that knows nothing else of it.
 _Avoid_: summary, report

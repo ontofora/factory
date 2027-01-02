@@ -21,7 +21,7 @@ _CLAUDE_AGENT = "claude-agent"
 
 
 def model_of(settings: Settings) -> Model:
-    """The model that the settings name, with its key from factory's environment.
+    """Make the model that the settings name, with its key from factory's environment.
 
     Raises:
         RefusedError: There is no such model, its key is missing, or it takes no `base_url`.

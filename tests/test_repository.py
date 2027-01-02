@@ -9,6 +9,7 @@ from bench import DONE, WORK, Bench
 from ontofora_factory.git.commands import git
 from ontofora_factory.git.repository import name_of, root_of
 from ontofora_factory.refusal import RefusedError
+from ontofora_factory.tickets.files import FileTickets
 from ontofora_factory.workspace import run
 
 
@@ -56,13 +57,13 @@ def test_spec_thread__branches_of_explore_are_there_to_read(bench: Bench) -> Non
 def test_req_workspace_closed__a_login_in_the_address_stays_outside(bench: Bench) -> None:
     login = "secret"
     address = f"https://me:{login}@localhost:1/o/r"
-    branch = bench.factory().repository.branch(7, "7-late-fee", "7-1")
+    branch = bench.factory().repository.branch_for(7, "7-late-fee", "7-1")
     git(branch.clone, "remote", "set-url", "origin", address)
     git(bench.clone, "remote", "set-url", "origin", address)
 
     async def there() -> str:
         async with bench.open_workspace() as workspace:
-            await branch.put(workspace)
+            await branch.clone_into(workspace)
             return await run(workspace, "git remote get-url origin")
 
     assert asyncio.run(there()) == "https://localhost:1/o/r\n"
@@ -77,7 +78,7 @@ def test_spec_commands__two_tickets_start_at_the_same_time(bench: Bench) -> None
     repository = bench.factory().repository
 
     with ThreadPoolExecutor() as pool:
-        branches = pool.map(lambda n: repository.branch(n, f"{n}-x", f"{n}-1"), numbers)
+        branches = pool.map(lambda n: repository.branch_for(n, f"{n}-x", f"{n}-1"), numbers)
 
     assert {branch.name for branch in branches} == {f"{n}-x" for n in numbers}
 
@@ -98,7 +99,7 @@ def test_dec_skills_for_any_agent__all_files_of_main_but_links_that_lead_out(ben
     folder = bench.folder / "main"
     folder.mkdir()
 
-    bench.factory().repository.branch(7, "7-late-fee", "7-1").export(folder)
+    bench.factory().repository.branch_for(7, "7-late-fee", "7-1").copy_main_to(folder)
 
     assert (folder / "inside/old.md").read_text() == "Agreed.\n"
     assert sorted(file.name for file in folder.iterdir()) == [
@@ -110,10 +111,29 @@ def test_dec_skills_for_any_agent__all_files_of_main_but_links_that_lead_out(ben
     ]
 
 
-def test_req_session_ends_clearly__git_that_gets_no_answer(
+def test_a_ticket_with_another_title_goes_on_from_its_branch(bench: Bench) -> None:
+    git(bench.clone, "push", "-q", "origin", "main:7-old-title")
+
+    assert bench.factory().repository.branch_for(7, "7-late-fee", "7-1").name == "7-old-title"
+
+
+def test_spec_local_tickets__git_is_told_once_to_ignore_them(bench: Bench) -> None:
+    for _ in range(2):
+        FileTickets(bench.clone)
+
+    assert (bench.clone / ".git/info/exclude").read_text().count("/.local/tickets/\n") == 1
+
+
+def test_git_never_asks_and_speaks_english(bench: Bench) -> None:
+    look = "alias.look=!echo $GIT_TERMINAL_PROMPT $LC_ALL"
+
+    assert git(bench.clone, "-c", look, "look") == "0 C"
+
+
+def test_req_session_ends_clearly__git_does_not_wait_forever(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("ontofora_factory.git.commands._SECONDS", 0.2)
+    monkeypatch.setattr("ontofora_factory.git.commands._TIMEOUT_SECONDS", 0.2)
 
     with pytest.raises(OSError, match="no answer"):
         git(bench.clone, "-c", "alias.wait=!sleep 5", "wait")

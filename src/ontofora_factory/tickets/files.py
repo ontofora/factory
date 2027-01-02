@@ -8,7 +8,7 @@ lazy from pathlib import Path
 from ontofora_factory.git.commands import git
 from ontofora_factory.refusal import RefusedError
 from ontofora_factory.stages import Stage
-from ontofora_factory.tickets import THREAD, State, Ticket, Tickets, frontmatter
+from ontofora_factory.tickets import TICKETS_FOLDER, Ticket, Tickets, Turn, frontmatter
 
 _STAGE = "factory:stage:"
 _READY = "factory:ready"
@@ -19,16 +19,16 @@ class FileTickets(Tickets):
 
     def __init__(self, clone: Path) -> None:
         """Take the root of the clone, and keep git from ever adding its tickets."""
-        self._folder = clone / THREAD
+        self._folder = clone / TICKETS_FOLDER
         if self._folder.exists() and not _is_ignored(clone):
             exclude = clone / git(clone, "rev-parse", "--git-path", "info/exclude")
             exclude.parent.mkdir(exist_ok=True)
             with exclude.open("a") as file:
-                file.write(f"/{THREAD}/\n")
+                file.write(f"/{TICKETS_FOLDER}/\n")
 
     @override
     def read(self, number: int) -> Ticket:
-        """The ticket in the folder that opens with its number."""
+        """Read `ticket.md` in the folder that opens with this number."""
         folder = self._find(number)
         fields = self._fields(folder)
         stages = [
@@ -45,16 +45,16 @@ class FileTickets(Tickets):
         )
 
     @override
-    def thread(self, number: int) -> dict[str, bytes]:
-        """The files of the ticket, its parent and what blocks it, where those are here too."""
+    def files(self, number: int) -> dict[str, bytes]:
+        """All in its folder, and in those of its parent and what blocks it, if they are here."""
         folder = self._find(number)
         fields = self._fields(folder)
         blockers = fields.get("blocked_by") or []
         related = [fields.get("parent"), *(blockers if isinstance(blockers, list) else [blockers])]
         folders = [folder]
-        for one in related:
-            if isinstance(one, int):  # Else it is of another repository, as `owner/name#5`.
-                folders += self._folders(one)
+        for ticket in related:
+            if isinstance(ticket, int):  # Else it is of another repository, as `owner/name#5`.
+                folders += self._folders(ticket)
         return {
             path.relative_to(self._folder).as_posix(): path.read_bytes()
             for each in folders
@@ -63,16 +63,16 @@ class FileTickets(Tickets):
         }
 
     @override
-    def mark(self, number: int, state: State, stage: Stage | None) -> None:
+    def mark(self, number: int, turn: Turn, stage: Stage | None) -> None:
         """Replace factory's labels, and leave all else in the file as it is."""
         file = self._find(number) / "ticket.md"
         text = file.read_text()
         kept = [
             label
             for label in _labels(self._fields(file.parent))
-            if label not in {_READY, *State} and not label.startswith(_STAGE)
+            if label not in {_READY, *Turn} and not label.startswith(_STAGE)
         ]
-        labels = [*kept, state.value, *([] if stage is None else [f"{_STAGE}{stage}"])]
+        labels = [*kept, turn.value, *([] if stage is None else [f"{_STAGE}{stage}"])]
         file.write_text(frontmatter.replace_field(text, "labels", labels))
 
     @override
@@ -126,7 +126,7 @@ def _labels(fields: dict[str, object]) -> list[str]:
 
 def _is_ignored(clone: Path) -> bool:
     try:
-        git(clone, "check-ignore", "--quiet", THREAD)
+        git(clone, "check-ignore", "--quiet", TICKETS_FOLDER)
     except OSError:
         return False
     return True

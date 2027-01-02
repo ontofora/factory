@@ -1,3 +1,5 @@
+import signal
+lazy from collections.abc import Generator
 lazy from pathlib import Path
 
 import logfire
@@ -5,6 +7,22 @@ import pytest
 from bench import TICKET, Bench
 
 from ontofora_factory.git.commands import git
+
+_TIMEOUT_SECONDS = 30
+
+
+@pytest.fixture(autouse=True)
+def _no_test_hangs() -> Generator[None]:
+    """Fail a test that takes too long. A mutant can make one wait forever, unseen by mutmut."""
+
+    def fail(*_: object) -> None:
+        pytest.fail(f"no end after {_TIMEOUT_SECONDS} seconds")
+
+    before = signal.signal(signal.SIGALRM, fail)
+    signal.alarm(_TIMEOUT_SECONDS)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, before)
 
 
 @pytest.fixture
@@ -19,6 +37,9 @@ def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Bench:
     logfire.configure(send_to_logfire=False)  # A failing test then shows what happened.
     bench = Bench(tmp_path)
     (tmp_path / "state").mkdir()
+    bench.programs.mkdir()
+    (bench.programs / "mise").write_text("#!/bin/sh\n")
+    (bench.programs / "mise").chmod(0o755)
     git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(bench.origin))
     git(tmp_path, "clone", "--quiet", str(bench.origin), str(bench.clone))
     (bench.clone / "justfile").write_text("setup:\nci:\n    ! grep '[A-Z]' fee.txt\n")

@@ -1,4 +1,4 @@
-"""The stages of a ticket, and what a session may do in each that factory can run."""
+"""The stages of a ticket, and how factory runs those that it can (`spec-stages`)."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -17,37 +17,39 @@ class Stage(StrEnum):
 
 @dataclass(frozen=True)
 class Rights:
-    """What one stage may do, as far as factory can hold a session to it (`spec-stages`)."""
+    """What a session may reach and change."""
 
-    skill: str
     web: bool
-    """Whether a worker can search and read it."""
-    frozen: tuple[str, ...]
+    """Whether it has a worker that searches and reads the web."""
+    protected: tuple[str, ...]
     """The files that it may not change, as patterns from the root of the repository."""
 
-    @property
-    def changes(self) -> str:
-        """What it may change, in words (anything but)."""
-        return "anything but " + ", ".join(f"`{pattern}`" for pattern in self.frozen)
-
-    def forbidden(self, changed: list[str]) -> list[str]:
-        """Those of the changed files that the stage may not change."""
+    def forbidden(self, files: list[str]) -> list[str]:
+        """Those of the files that it may not change."""
         return [
-            path
-            for path in changed
-            if any(PurePath(path).full_match(pattern) for pattern in self.frozen)
+            file
+            for file in files
+            if any(PurePath(file).full_match(pattern) for pattern in self.protected)
         ]
 
 
+@dataclass(frozen=True)
+class RunnableStage:
+    """How factory runs a stage."""
+
+    skill: str
+    """The name of the skill that says how the work is done."""
+    rights: Rights
+
+
 # GitHub runs these as soon as they are pushed, before a person looked at them.
-_NEVER = (".github/workflows/**",)
+_WORKFLOWS = ".github/workflows/**"
 
 # A stage that is not here is done by hand, with its skill, until factory can run it.
-RIGHTS = {
-    Stage.DESIGN: Rights(skill="stage-2-design", web=True, frozen=_NEVER),
-    Stage.BUILD: Rights(
-        skill="stage-3-build",
-        web=False,
-        frozen=(*_NEVER, "docs/qms/**", "docs/glossary.md"),
+RUNNABLE = {
+    Stage.DESIGN: RunnableStage("stage-2-design", Rights(web=True, protected=(_WORKFLOWS,))),
+    Stage.BUILD: RunnableStage(
+        "stage-3-build",
+        Rights(web=False, protected=(_WORKFLOWS, "docs/qms/**", "docs/glossary.md")),
     ),
 }
