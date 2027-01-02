@@ -5,3 +5,6 @@ exclude = [
     "CHANGELOG.md", # Generated.
     ".agents/skills/**", # Copied from upstream: skills-lock.json holds their hashes.
 ]
+
+[per-file-ignores]
+"src/ontofora_factory/agents/prompts/*.md" = ["MD041"] # Parts of one prompt, not documents.

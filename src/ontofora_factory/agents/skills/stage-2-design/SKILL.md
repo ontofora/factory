@@ -10,7 +10,7 @@ license: MIT
 
 Read the ticket, its last handoff and what people wrote after that. Look up earlier comments, links and the branches `<number>-*` when you need them.
 
-What should hold was agreed. When that turns out wrong or incomplete, say so and stop, instead of designing around it.
+What should hold was agreed. When that turns out wrong or incomplete, say so and stop, instead of designing around it. When the ticket holds only questions, stop before you research them: the next stage is `explore`.
 
 1. Read the code that this touches, and what was decided about it.
 2. Use the `codebase-design` skill for the shape: which modules, which interfaces, where the seams for tests are. For an interface that matters, design it twice.

@@ -11,7 +11,18 @@ requires-python = ">=3.15"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 classifiers = ["Typing :: Typed"]
-dependencies = []
+dependencies = [
+    "logfire-sdk[rich]>=6.3.0",
+    "pydantic>=2.14.4",
+    "pydantic-ai-harness[coder,researcher,skills,smol]>=1.0.0",
+    "pydantic-ai-slim[claude-agent,openai]>=2.84.0",
+    "pyyaml>=6.0.5",
+    "smolmachines>=1.45.8",
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+factory = "ontofora_factory.cli:app"
 
 [project.urls] # https://packaging.python.org/en/latest/specifications/well-known-project-urls/
 Source = "https://github.com/ontofora/factory"
@@ -29,6 +40,12 @@ dev = [
     "ruff",
     "tach",
     "ty",
+    "types-pyyaml",
     "vulture",
     "zensical", # Builds docs/site.
 ]
+
+[tool.mutmut] # It reads no file of its own.
+# These mostly change the words of a message, which no test should hold.
+# They also change keys and commands, so those are left to the ordinary tests.
+disable_mutation_types = ["string.wrap", "string.lower", "string.upper"]

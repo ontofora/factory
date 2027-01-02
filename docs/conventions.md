@@ -6,19 +6,15 @@ The rules come from looking back on finished work. One that a check can enforce 
 
 ## Design
 
-These follow John Ousterhout's *A Philosophy of Software Design*.
-
-- A module, be it a function, a class, a file or a package, should hide considerable capability behind a small interface. When its interface is nearly as complex as its implementation, revisit the design.
-- Each design decision is known to one module. When a change has to be made in several places, move what they share into one.
-- Design exceptions away. Where you cannot, handle it inside the module, so that no caller has to know of it.
-- Be consistent: what a reader learned in one place then holds in the next.
-- After a change, the system should look as if it had been designed with that change in mind from the start, not patched.
+The `codebase-design` skill has the rules, after John Ousterhout's *A Philosophy of Software Design*.
 
 ## Names and comments
 
-- A name should give a reader who sees it in isolation the right picture. When a good name is hard to find, revisit the design.
-- One thing has one name: the glossary's, if it is there.
-- A comment says what the code cannot: why, a unit, a limit, what a caller may count on. When it has to explain what the code does, make the code plainer.
+- A name gives a reader who sees it in isolation the right picture: no broader and no narrower than what it stands for. When a good one is hard to find, revisit the design.
+- One thing has one name everywhere, the glossary's if it is there, and that name means nothing else. Things of one kind share a word: `main_commit`, `start_commit`.
+- A boolean says what is true, such as `is_from_lead`.
+- A comment says what the code cannot: why, a unit, a limit, what `None` means. When it has to explain what the code does, make the code plainer.
+- A docstring lets a caller use the thing without reading its body: what it does or returns, what it changes, and its errors. It names what it is about, not "it" or "one".
 
 ## Writing
 

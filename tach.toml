@@ -4,11 +4,31 @@ exact = true # What a module no longer uses has to leave its list below.
 root_module = "forbid" # Once one module is listed, each that uses it has to be too.
 forbid_circular_dependencies = true
 
+# What each module may use of the others, from the command line down:
+# `docs/architecture.md` says what each is for.
+# https://docs.gauge.sh/usage/configuration
+modules = [
+    { path = "ontofora_factory.cli", depends_on = ["ontofora_factory.agents.models", "ontofora_factory.git.pull_requests", "ontofora_factory.git.repository", "ontofora_factory.refusal", "ontofora_factory.settings", "ontofora_factory.stages", "ontofora_factory.tickets.files", "ontofora_factory.work", "ontofora_factory.workspace"] },
+    { path = "ontofora_factory.work", depends_on = ["ontofora_factory.agents.lead", "ontofora_factory.git.pull_requests", "ontofora_factory.git.repository", "ontofora_factory.judge", "ontofora_factory.process", "ontofora_factory.refusal", "ontofora_factory.settings", "ontofora_factory.stages", "ontofora_factory.text", "ontofora_factory.tickets", "ontofora_factory.tickets.handoff", "ontofora_factory.workspace"] },
+    { path = "ontofora_factory.judge", depends_on = ["ontofora_factory.git.repository", "ontofora_factory.stages", "ontofora_factory.tickets.handoff", "ontofora_factory.workspace"] },
+    { path = "ontofora_factory.agents.lead", depends_on = ["ontofora_factory.settings", "ontofora_factory.stages"] },
+    { path = "ontofora_factory.agents.models", depends_on = ["ontofora_factory.refusal", "ontofora_factory.settings"] },
+    { path = "ontofora_factory.git.repository", depends_on = ["ontofora_factory.git.commands", "ontofora_factory.process", "ontofora_factory.refusal", "ontofora_factory.workspace"] },
+    { path = "ontofora_factory.workspace", depends_on = ["ontofora_factory.text"] },
+    { path = "ontofora_factory.text", depends_on = [] },
+    { path = "ontofora_factory.git.pull_requests", depends_on = ["ontofora_factory.git.commands"] },
+    { path = "ontofora_factory.tickets.files", depends_on = ["ontofora_factory.git.commands", "ontofora_factory.refusal", "ontofora_factory.stages", "ontofora_factory.tickets", "ontofora_factory.tickets.frontmatter"] },
+    { path = "ontofora_factory.tickets", depends_on = ["ontofora_factory.stages"] },
+    { path = "ontofora_factory.tickets.handoff", depends_on = ["ontofora_factory.stages", "ontofora_factory.text", "ontofora_factory.tickets.frontmatter"] },
+    { path = "ontofora_factory.settings", depends_on = ["ontofora_factory.refusal"] },
+    { path = "ontofora_factory.stages", depends_on = [] },
+    { path = "ontofora_factory.tickets.frontmatter", depends_on = [] },
+    { path = "ontofora_factory.git.commands", depends_on = [] },
+    { path = "ontofora_factory.process", depends_on = [] },
+    { path = "ontofora_factory.refusal", depends_on = [] },
+    { path = "ontofora_factory", depends_on = [] },
+]
+
 [rules]
 unused_ignore_directives = "error"
 require_ignore_directive_reasons = "error"
-
-# What each module may use of the others. List a new one here: https://docs.gauge.sh/usage/configuration
-[[modules]]
-path = "ontofora_factory"
-depends_on = []
